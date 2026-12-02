@@ -6,7 +6,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:nguyenanh/core/l10n/language_provider.dart';
 import 'package:nguyenanh/core/theme/theme_provider.dart';
-import 'package:nguyenanh/core/theme/ui_version_provider.dart';
 import 'package:nguyenanh/core/ui_v2/fx_tokens.dart';
 import 'package:nguyenanh/core/ui_v2/fx_ui.dart';
 import 'package:nguyenanh/features/application_form/presentation/v2/application_list_page_v2.dart';
@@ -18,7 +17,7 @@ import 'package:nguyenanh/features/catalog/presentation/v2/vehicle_type_screen_v
 import 'package:nguyenanh/features/catalog/presentation/v2/work_screen_v2.dart';
 import 'package:nguyenanh/features/chatbot/presentation/chatbot_provider.dart';
 import 'package:nguyenanh/features/meal/presentation/v2/meal_check_page_v2.dart';
-import 'package:nguyenanh/features/setup/presentation/selection_entry.dart';
+import 'package:nguyenanh/features/setup/presentation/v2/selection_page_v2.dart';
 import 'package:nguyenanh/features/user_manage/data/services/user_manage_service.dart';
 import 'package:nguyenanh/features/user_manage/presentation/v2/user_manage_main_page_v2.dart';
 import 'package:nguyenanh/features/vehicle_maintenance/presentation/v2/vehicle_maintenance_list_page_v2.dart';
@@ -132,7 +131,6 @@ class _ProfilePageV2State extends State<ProfilePageV2> {
   }
 
   void _showLanguagePicker() {
-    // v2 safety: the settings sheet can outlive this page when the "Giao diện mới" switch swaps screens.
     if (!mounted) return;
     final languageProvider = Provider.of<LanguageProvider>(
       context,
@@ -223,7 +221,7 @@ class _ProfilePageV2State extends State<ProfilePageV2> {
     if (!mounted) return;
 
     Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const SelectionEntry()),
+      MaterialPageRoute(builder: (_) => const SelectionPageV2()),
       (route) => false,
     );
   }
@@ -283,18 +281,6 @@ class _ProfilePageV2State extends State<ProfilePageV2> {
                             ),
                           ),
                           onChanged: (_) => theme.toggleTheme(),
-                        ),
-                      ),
-                    ),
-                    Consumer<UiVersionProvider>(
-                      builder: (context, ui, child) => _SettingRow(
-                        icon: Icons.auto_awesome_rounded,
-                        tone: FxTokens.violet,
-                        title: 'Giao diện mới',
-                        subtitle: ui.isNewUi ? 'Đang dùng giao diện mới' : 'Đang dùng giao diện cũ',
-                        trailing: Switch(
-                          value: ui.isNewUi,
-                          onChanged: (v) => ui.setNewUi(v),
                         ),
                       ),
                     ),

@@ -5,8 +5,11 @@ import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:nguyenanh/features/fleet_monitoring/data/models/fleet_models.dart';
 import 'package:nguyenanh/features/fleet_monitoring/data/services/fleet_monitoring_service.dart';
+import 'package:nguyenanh/features/fleet_monitoring/data/services/fleet_reads.dart';
+import 'package:intl/intl.dart';
 import 'package:nguyenanh/features/fleet_monitoring/presentation/fleet_utils.dart';
-import 'package:nguyenanh/features/fleet_monitoring/presentation/fleet_video_player.dart';
+import 'package:nguyenanh/features/fleet_monitoring/presentation/v2/widgets/fx_media.dart';
+import 'package:nguyenanh/features/fleet_monitoring/presentation/v2/widgets/fx_stop_sheet.dart';
 import 'package:nguyenanh/features/fleet_monitoring/presentation/v2/widgets/fx_trip_route_map.dart';
 import 'package:nguyenanh/core/ui_v2/fx_tokens.dart';
 import 'package:nguyenanh/core/ui_v2/fx_ui.dart';
@@ -67,6 +70,9 @@ class _BodyState extends State<_Body> {
   List<int> _routeTs = [];
   List<FleetGeofence> _yards = [];
   bool _tripLoading = false;
+  List<FleetReader>? _whoRead; // read receipts of the shown event
+  final _mapCtl = MapController();
+  String? _focusId; // stop whose way-in is highlighted on the trip map (null = whole trip)
 
   @override
   void initState() {
@@ -90,12 +96,25 @@ class _BodyState extends State<_Body> {
         _loading = false;
       });
       if (widget.category == 'concrete' && d.tripId != null) _loadTrip(d);
+      _markAndLoadReaders(_curId);
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _error = 'Không tải được sự kiện';
         _loading = false;
       });
+    }
+  }
+
+  /// Opening an alert = read by me; then show everyone who has seen it.
+  Future<void> _markAndLoadReaders(String id) async {
+    setState(() => _whoRead = null);
+    await FleetReads.instance.markRead([id], source: 'open');
+    try {
+      final who = await FleetReads.instance.who(id);
+      if (mounted && id == _curId) setState(() => _whoRead = who);
+    } catch (_) {
+      if (mounted && id == _curId) setState(() => _whoRead = const []);
     }
   }
 
@@ -147,10 +166,54 @@ class _BodyState extends State<_Body> {
     }
   }
 
+  /// Switch the whole sheet to another stop of the trip.
   void _openStop(String id) {
     if (id == _curId) return;
-    setState(() => _curId = id);
+    setState(() {
+      _curId = id;
+      _focusId = null;
+    });
     _load();
+  }
+
+  FleetEvent? _stopById(String? id) => id == null ? null : _tripStops.where((x) => x.id == id).firstOrNull;
+
+  /// Highlight the way from the trip start to stop [id] on the map and zoom to it (null = back to the whole trip).
+  void _focusStop(String? id) {
+    setState(() => _focusId = id);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final st = _stopById(id);
+      final pts = st == null ? _route : FxTripRouteMap.routeTo(_route, _routeTs, st);
+      if (pts.length < 2) return;
+      try {
+        _mapCtl.fitCamera(CameraFit.bounds(bounds: LatLngBounds.fromPoints(pts), padding: const EdgeInsets.all(40), maxZoom: 17));
+      } catch (_) {}
+    });
+  }
+
+  /// A stop was chosen (list row or map pin): highlight its way on the map, and open its own popup
+  /// (info, close-up map, camera library).
+  void _pickStop(String id) {
+    final i = _tripStops.indexWhere((x) => x.id == id);
+    if (i < 0) return;
+    _focusStop(id);
+    final ev = _ev;
+    showFxStopSheet(
+      context,
+      stops: _tripStops,
+      index: i,
+      route: _route,
+      routeTs: _routeTs,
+      yards: _yards,
+      vehicleName: ev?.vehicleCode ?? '',
+      plate: ev?.vehiclePlate ?? '',
+      cameraAllowed: widget.cameraAllowed,
+      currentEventId: _curId,
+      onOpenEvent: _openStop,
+      onStopChanged: (sid) {
+        if (mounted) setState(() => _focusId = sid);
+      },
+    );
   }
 
   Widget _tripMapCard(FxTokens t, FleetEvent ev) {
@@ -192,8 +255,10 @@ class _BodyState extends State<_Body> {
                     routeTs: _routeTs,
                     stops: _tripStops,
                     yards: _yards,
-                    selectedId: ev.id,
-                    onSelect: _openStop,
+                    selectedId: _focusId ?? ev.id,
+                    onSelect: _pickStop,
+                    controller: _mapCtl,
+                    focusRoute: _stopById(_focusId) == null ? null : FxTripRouteMap.routeTo(_route, _routeTs, _stopById(_focusId)!),
                     vehicleName: ev.vehicleCode,
                     plate: ev.vehiclePlate,
                     fitPadding: const EdgeInsets.all(40),
@@ -203,12 +268,111 @@ class _BodyState extends State<_Body> {
             padding: EdgeInsets.fromLTRB(10.w, 8.h, 10.w, 0),
             child: const FxRouteLegend(),
           ),
-          if (tr != null)
-            Padding(
-              padding: EdgeInsets.fromLTRB(14.w, 4.h, 14.w, 0),
-              child: Text('Lần dừng đang xem được phóng to — chạm ghim khác để xem lần dừng đó.', style: t.tiny, textAlign: TextAlign.center),
-            ),
+          if (tr != null && _tripStops.isNotEmpty) _stopList(t, ev),
+          SizedBox(height: 6.h),
         ],
+      ),
+    );
+  }
+
+  /// "Các điểm dừng trong chuyến": every stop of the trip, numbered like the map pins, oldest first.
+  Widget _stopList(FxTokens t, FleetEvent ev) {
+    final checks = _tripStops.where((s) => s.risk?.level == 'check').length;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(12.w, 10.h, 12.w, 4.h),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [
+            Icon(Icons.format_list_numbered_rounded, size: 18.sp, color: t.textMuted),
+            SizedBox(width: 6.w),
+            Expanded(
+              child: Text('Điểm dừng trong chuyến · ${_tripStops.length} điểm${checks > 0 ? ' · $checks cần kiểm tra' : ''}', style: t.h3),
+            ),
+            if (_focusId != null)
+              TextButton(
+                onPressed: () => _focusStop(null),
+                style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: EdgeInsets.symmetric(horizontal: 8.w)),
+                child: const Text('Xem cả chuyến'),
+              ),
+          ]),
+          Padding(
+            padding: EdgeInsets.only(left: 24.w, bottom: 8.h),
+            child: Text('Chạm một điểm để xem chi tiết: thông tin, bản đồ gần và thư viện ảnh/video.', style: t.tiny),
+          ),
+          for (var i = 0; i < _tripStops.length; i++) _stopRow(t, ev, i),
+        ],
+      ),
+    );
+  }
+
+  Widget _stopRow(FxTokens t, FleetEvent ev, int i) {
+    final s = _tripStops[i];
+    final tone = s.risk != null ? riskOf(s.risk!.level) : severityOf(s.severity);
+    final focused = _focusId == s.id;
+    final current = s.id == ev.id;
+    final rpmMax = s.evidence['rpm_max'] is num ? (s.evidence['rpm_max'] as num).toDouble() : null;
+    final rpmHigh = s.evidence['rpm_high_s'] is num ? (s.evidence['rpm_high_s'] as num).toDouble() : null;
+    final dischargeRpm = s.evidence['discharge_rpm'] is num ? (s.evidence['discharge_rpm'] as num).toDouble() : null;
+    final from = fmtTime(s.startedAt);
+    final to = s.endedAt != null ? fmtTime(s.endedAt) : 'đang dừng';
+    return Padding(
+      padding: EdgeInsets.only(bottom: 8.h),
+      child: Material(
+        color: focused ? t.soft(FxTokens.violet) : t.cardAlt,
+        borderRadius: BorderRadius.circular(14.r),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14.r),
+          onTap: () => _pickStop(s.id),
+          child: Container(
+            padding: EdgeInsets.fromLTRB(10.w, 10.h, 10.w, 10.h),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14.r),
+              border: Border.all(color: focused ? FxTokens.violet : Colors.transparent, width: 1.5),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(children: [
+                  Container(
+                    width: 28,
+                    height: 28,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: tone.color, shape: BoxShape.circle),
+                    child: Text('${i + 1}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13)),
+                  ),
+                  SizedBox(width: 10.w),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Row(children: [
+                        Text('Điểm ${i + 1}', style: t.h3),
+                        SizedBox(width: 6.w),
+                        FxPill(label: tone.label, tone: tone.color),
+                        if (current) ...[SizedBox(width: 4.w), const FxPill(label: 'Đang xem', tone: FxTokens.blue, dot: true)],
+                      ]),
+                      SizedBox(height: 3.h),
+                      Text('$from → $to · dừng ${fmtDur(s.durationS)}', style: t.small.copyWith(color: t.text, fontFeatures: FxTokens.tabular)),
+                      SizedBox(height: 1.h),
+                      Row(children: [
+                        Icon(Icons.speed_rounded, size: 13.sp, color: t.textMuted),
+                        SizedBox(width: 3.w),
+                        Flexible(
+                          child: Text(
+                            rpmMax != null
+                                ? 'Vòng tua tối đa ${fmtNum(rpmMax, 0)} rpm${rpmHigh != null && rpmHigh > 0 && dischargeRpm != null ? ' · ≥ ${fmtNum(dischargeRpm, 0)} rpm trong ${fmtDur(rpmHigh)}' : ''}'
+                                : 'Không có dữ liệu vòng tua',
+                            style: t.tiny.copyWith(fontFeatures: FxTokens.tabular),
+                          ),
+                        ),
+                      ]),
+                    ]),
+                  ),
+                  Icon(Icons.chevron_right_rounded, color: focused ? FxTokens.violet : t.textFaint, size: 22.sp),
+                ]),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -458,87 +622,11 @@ class _BodyState extends State<_Body> {
                             Expanded(child: Text('Đang chờ camera gửi về… kéo xuống để tải lại', style: t.small.copyWith(color: t.ink(FxTokens.amber)))),
                           ]),
                         ),
-                      if (images.isEmpty && videos.isEmpty)
-                        Container(
-                          padding: EdgeInsets.symmetric(vertical: 18.h),
-                          decoration: BoxDecoration(color: t.cardAlt, borderRadius: BorderRadius.circular(12.r)),
-                          child: Column(children: [
-                            Icon(Icons.hide_image_outlined, color: t.textFaint, size: 26.sp),
-                            SizedBox(height: 6.h),
-                            Text(ev.cameraCount > 0 ? 'Chưa có ảnh/video cho sự kiện này' : 'Xe chưa gắn camera', style: t.small),
-                          ]),
-                        ),
-                      if (images.isNotEmpty)
-                        SizedBox(
-                          height: 128.h,
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: images.length,
-                            separatorBuilder: (_, __) => SizedBox(width: 8.w),
-                            itemBuilder: (_, i) {
-                              final m = images[i];
-                              final url = FleetMonitoringService.mediaUrl(m.url);
-                              return GestureDetector(
-                                onTap: () => _openGallery(context, images.map((x) => FleetMonitoringService.mediaUrl(x.url)).toList(), i),
-                                child: SizedBox(
-                                  width: 160.w,
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Expanded(
-                                        child: ClipRRect(
-                                          borderRadius: BorderRadius.circular(12.r),
-                                          child: Image.network(
-                                            url,
-                                            fit: BoxFit.cover,
-                                            width: double.infinity,
-                                            errorBuilder: (_, __, ___) =>
-                                                Container(color: t.cardAlt, child: Icon(Icons.broken_image_outlined, color: t.textFaint)),
-                                          ),
-                                        ),
-                                      ),
-                                      SizedBox(height: 4.h),
-                                      Text('${fmtTime(m.capturedFrom, withDate: true)} · ${m.kind == 'frame' ? 'bản ghi' : 'trực tiếp'}',
-                                          style: t.tiny),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                      for (final v in videos)
-                        Padding(
-                          padding: EdgeInsets.only(top: 8.h),
-                          child: Material(
-                            color: t.cardAlt,
-                            borderRadius: BorderRadius.circular(12.r),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(12.r),
-                              onTap: () => openFleetVideo(context, FleetMonitoringService.mediaUrl(v.url),
-                                  title: 'Video camera ${ev.vehicleCode}', subtitle: '${fmtTime(v.capturedFrom, withDate: true)} → ${fmtTime(v.capturedTo)}'),
-                              child: Padding(
-                                padding: EdgeInsets.all(10.w),
-                                child: Row(children: [
-                                  Container(
-                                    width: 40.w,
-                                    height: 40.w,
-                                    decoration: BoxDecoration(color: FxTokens.violet, borderRadius: BorderRadius.circular(10.r)),
-                                    child: const Icon(Icons.play_arrow_rounded, color: Colors.white),
-                                  ),
-                                  SizedBox(width: 10.w),
-                                  Expanded(
-                                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                      Text('Video camera', style: t.h3),
-                                      Text('${fmtTime(v.capturedFrom, withDate: true)} → ${fmtTime(v.capturedTo)}', style: t.tiny),
-                                    ]),
-                                  ),
-                                  Icon(Icons.open_in_new_rounded, size: 18.sp, color: t.textMuted),
-                                ]),
-                              ),
-                            ),
-                          ),
-                        ),
+                      FxMediaBlock(
+                        items: [for (final m in ev.media) FxMediaItem(m)],
+                        vehicleCode: ev.vehicleCode,
+                        emptyText: ev.cameraCount > 0 ? 'Chưa có ảnh/video cho sự kiện này' : 'Xe chưa gắn camera',
+                      ),
                     ],
                   ),
                 ),
@@ -551,6 +639,42 @@ class _BodyState extends State<_Body> {
                         const FxSectionHeader(icon: Icons.history_rounded, title: 'Lịch sử duyệt', tone: FxTokens.blue),
                         for (var i = 0; i < ev.reviews.length; i++)
                           _ReviewItem(r: ev.reviews[i], last: i == ev.reviews.length - 1),
+                      ],
+                    ),
+                  ),
+                // Read receipts
+                if (_whoRead != null && _whoRead!.isNotEmpty)
+                  FxCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        FxSectionHeader(
+                          icon: Icons.visibility_outlined,
+                          title: 'Đã xem',
+                          subtitle: '${_whoRead!.length} người đã mở cảnh báo này',
+                          tone: FxTokens.slate,
+                        ),
+                        for (final r in _whoRead!)
+                          Padding(
+                            padding: EdgeInsets.only(bottom: 8.h),
+                            child: Row(children: [
+                              CircleAvatar(
+                                radius: 14.r,
+                                backgroundColor: t.soft(FxTokens.blue),
+                                child: Text(r.name.trim().isEmpty ? '?' : r.name.trim().split(RegExp(r'\s+')).last.characters.first.toUpperCase(),
+                                    style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w800, color: t.ink(FxTokens.blue))),
+                              ),
+                              SizedBox(width: 10.w),
+                              Expanded(child: Text(r.name, style: t.body.copyWith(fontWeight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                              Text(
+                                [
+                                  if (r.firstAt != null) DateFormat('HH:mm dd/MM').format(r.firstAt!),
+                                  if (r.views > 1) '${r.views} lượt',
+                                ].join(' · '),
+                                style: t.tiny.copyWith(fontFeatures: FxTokens.tabular),
+                              ),
+                            ]),
+                          ),
                       ],
                     ),
                   ),
@@ -587,13 +711,6 @@ class _BodyState extends State<_Body> {
           ),
         ),
       );
-
-  void _openGallery(BuildContext context, List<String> urls, int start) {
-    Navigator.of(context).push(MaterialPageRoute(
-      fullscreenDialog: true,
-      builder: (_) => _Gallery(urls: urls, start: start),
-    ));
-  }
 }
 
 class _ReviewItem extends StatelessWidget {
@@ -659,47 +776,6 @@ class _MiniMap extends StatelessWidget {
           ),
         ]),
       ],
-    );
-  }
-}
-
-class _Gallery extends StatefulWidget {
-  final List<String> urls;
-  final int start;
-  const _Gallery({required this.urls, required this.start});
-
-  @override
-  State<_Gallery> createState() => _GalleryState();
-}
-
-class _GalleryState extends State<_Gallery> {
-  late final PageController _pc = PageController(initialPage: widget.start);
-  late int _i = widget.start;
-
-  @override
-  void dispose() {
-    _pc.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
-        title: Text('${_i + 1} / ${widget.urls.length}', style: const TextStyle(color: Colors.white)),
-      ),
-      body: PageView.builder(
-        controller: _pc,
-        itemCount: widget.urls.length,
-        onPageChanged: (i) => setState(() => _i = i),
-        itemBuilder: (_, i) => InteractiveViewer(
-          maxScale: 5,
-          child: Center(child: Image.network(widget.urls[i], fit: BoxFit.contain)),
-        ),
-      ),
     );
   }
 }

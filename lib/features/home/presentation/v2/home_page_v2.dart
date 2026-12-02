@@ -10,7 +10,7 @@ import 'package:nguyenanh/core/network/notification_socket_service.dart';
 import 'package:nguyenanh/core/network/socket_service.dart';
 import 'package:nguyenanh/core/ui_v2/fx_tokens.dart';
 import 'package:nguyenanh/core/ui_v2/fx_ui.dart';
-import 'package:nguyenanh/features/fleet_monitoring/presentation/fleet_monitoring_entry.dart';
+import 'package:nguyenanh/features/fleet_monitoring/presentation/v2/pages/fx_monitoring_page.dart';
 import 'package:nguyenanh/features/fleet_monitoring/presentation/fleet_utils.dart';
 import 'package:nguyenanh/features/home/presentation/v2/widgets/camera_dialog_v2.dart';
 import 'package:nguyenanh/features/home/presentation/v2/widgets/end_of_day_modal_v2.dart';
@@ -195,7 +195,7 @@ class _HomePageV2State extends State<HomePageV2> {
     } else if (value == 'parking_idle_engine') {
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ParkingIdleEngineDashboardPageV2()));
     } else if (value == 'fleet_monitoring') {
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => FleetMonitoringEntry(perms: _fleetPerms)));
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => FxMonitoringPage(perms: _fleetPerms)));
     }
   }
 
@@ -297,7 +297,7 @@ class _HomePageV2State extends State<HomePageV2> {
         child: Row(children: [
           FxIconBadge(icon: icon, tone: tone, size: 30),
           SizedBox(width: 12.w),
-          Text(label, style: t.h3),
+          Text(label.toUpperCase(), style: t.h3), // all items upper case, like the l10n ones
         ]),
       );
 
