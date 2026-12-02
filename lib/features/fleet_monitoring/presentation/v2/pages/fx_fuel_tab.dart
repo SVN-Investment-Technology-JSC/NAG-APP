@@ -25,7 +25,7 @@ class FxFuelTab extends StatefulWidget {
   State<FxFuelTab> createState() => _FxFuelTabState();
 }
 
-enum _Preset { today, h24, d7, custom }
+enum _Preset { today, yday, d7, custom }
 
 enum _Section { summary, journey, events }
 
@@ -128,9 +128,12 @@ class _FxFuelTabState extends State<FxFuelTab> with AutomaticKeepAliveClientMixi
     _timer?.cancel();
     _timelinePage = _phasePage = _tripPage = _eventPage = 0;
     _load();
-    if (_preset == _Preset.custom) return;
+    if (_fixedRange) return;
     _timer = Timer.periodic(Duration(seconds: _preset == _Preset.today ? 60 : 300), (_) => _load(quiet: true));
   }
+
+  /// A finished period (yesterday / chosen days): no live refresh, the series ends at the end of the period.
+  bool get _fixedRange => _preset == _Preset.custom || _preset == _Preset.yday;
 
   ({int from, int to}) _range() {
     final now = DateTime.now();
@@ -139,7 +142,11 @@ class _FxFuelTabState extends State<FxFuelTab> with AutomaticKeepAliveClientMixi
       return (from: toUnix(DateTime(s.year, s.month, s.day)), to: toUnix(DateTime(e.year, e.month, e.day, 23, 59, 59)));
     }
     if (_preset == _Preset.today) return (from: toUnix(DateTime(now.year, now.month, now.day)), to: toUnix(now));
-    return (from: toUnix(now.subtract(Duration(hours: _preset == _Preset.h24 ? 24 : 24 * 7))), to: toUnix(now));
+    if (_preset == _Preset.yday) {
+      final y = now.subtract(const Duration(days: 1));
+      return (from: toUnix(DateTime(y.year, y.month, y.day)), to: toUnix(DateTime(y.year, y.month, y.day, 23, 59, 59)));
+    }
+    return (from: toUnix(now.subtract(const Duration(days: 7))), to: toUnix(now));
   }
 
   Future<void> _load({bool quiet = false}) async {
@@ -242,9 +249,9 @@ class _FxFuelTabState extends State<FxFuelTab> with AutomaticKeepAliveClientMixi
       FxSegmented<_Preset>(
         segments: [
           const FxSegment(_Preset.today, 'Hôm nay'),
-          const FxSegment(_Preset.h24, '24 giờ'),
+          const FxSegment(_Preset.yday, 'Hôm qua'),
           const FxSegment(_Preset.d7, '7 ngày'),
-          FxSegment(_Preset.custom, 'Tùy chọn', icon: Icons.event_rounded),
+          FxSegment(_Preset.custom, 'Chọn ngày', icon: Icons.event_rounded),
         ],
         value: _preset,
         onChanged: (p) {
@@ -325,7 +332,7 @@ class _FxFuelTabState extends State<FxFuelTab> with AutomaticKeepAliveClientMixi
     final r = _range();
     final f = DateFormat('HH:mm dd/MM');
     final lastTs = _rows.isNotEmpty ? _rows.last.ts : null;
-    final ended = _preset == _Preset.custom || (lastTs != null && toUnix(DateTime.now()) - lastTs > _liveGapS);
+    final ended = _fixedRange || (lastTs != null && toUnix(DateTime.now()) - lastTs > _liveGapS);
     final live = !ended && _series != null;
     return Row(
       children: [
@@ -730,7 +737,7 @@ class _FxFuelTabState extends State<FxFuelTab> with AutomaticKeepAliveClientMixi
 
   List<Widget> _journey(FxTokens t, FleetSeries s) {
     final lastTs = _rows.isNotEmpty ? _rows.last.ts : null;
-    final ended = _preset == _Preset.custom || (lastTs != null && toUnix(DateTime.now()) - lastTs > _liveGapS);
+    final ended = _fixedRange || (lastTs != null && toUnix(DateTime.now()) - lastTs > _liveGapS);
 
     // timeline (same rules as v1)
     final items = <({int ts, String kind, String title, String? sub, String? severity, String? eventId})>[];

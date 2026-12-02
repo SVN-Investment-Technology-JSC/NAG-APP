@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -11,7 +12,8 @@ import 'package:nguyenanh/features/fleet_monitoring/presentation/fleet_utils.dar
 /// Trip route map, same reading as the web (TripRouteMap.tsx):
 ///  * outbound (blue) and return (orange) drawn as two parallel lanes with direction arrows,
 ///  * the trip's start point, the truck at the last position (rotated to its heading),
-///  * numbered pins for the stops (red = cần kiểm tra), one flag per delivery place,
+///  * a numbered pin for EVERY stop (red = cần kiểm tra, green = điểm giao, blue = bình thường),
+///  * optional [focusRoute]: the way from the start to one chosen stop, highlighted under the lanes,
 ///  * yards / stations (not checked) as green circles.
 class FxTripRouteMap extends StatelessWidget {
   final List<LatLng> route;
@@ -25,6 +27,13 @@ class FxTripRouteMap extends StatelessWidget {
   final String? plate;
   final EdgeInsets fitPadding;
   final MapController? controller;
+
+  /// Highlighted part of the route (start → a chosen stop). Null = nothing highlighted.
+  final List<LatLng>? focusRoute;
+
+  /// Start close to one point instead of fitting the whole route (stop detail popup).
+  final LatLng? initialCenter;
+  final double? initialZoom;
 
   /// Extra layers drawn on top (e.g. the other vehicles on the overview map).
   final List<Widget> extraLayers;
@@ -41,6 +50,9 @@ class FxTripRouteMap extends StatelessWidget {
     this.plate,
     this.fitPadding = const EdgeInsets.fromLTRB(36, 64, 36, 64),
     this.controller,
+    this.focusRoute,
+    this.initialCenter,
+    this.initialZoom,
     this.extraLayers = const [],
   });
 
@@ -73,6 +85,30 @@ class FxTripRouteMap extends StatelessWidget {
     return (route.sublist(0, split + 1), route.sublist(split));
   }
 
+  /// Route from the trip start up to the start of stop [s] (ends exactly on the stop's pin).
+  static List<LatLng> routeTo(List<LatLng> route, List<int> routeTs, FleetEvent s) {
+    final at = parseTime(s.startedAt);
+    if (at == null || route.isEmpty) return const [];
+    final t = toUnix(at);
+    final out = <LatLng>[];
+    for (var i = 0; i < route.length; i++) {
+      if (i < routeTs.length && routeTs[i] > t) break;
+      out.add(route[i]);
+    }
+    if (s.lat != null && s.lon != null) out.add(LatLng(s.lat!, s.lon!));
+    return out;
+  }
+
+  /// Driven distance (km) along [pts].
+  static double kmAlong(List<LatLng> pts) {
+    const d = Distance();
+    var m = 0.0;
+    for (var i = 1; i < pts.length; i++) {
+      m += d(pts[i - 1], pts[i]);
+    }
+    return m / 1000;
+  }
+
   /// Bearing in degrees (0 = north, clockwise) of the last real movement.
   static double lastHeading(List<LatLng> route) {
     for (var i = route.length - 1; i > 0; i--) {
@@ -91,16 +127,15 @@ class FxTripRouteMap extends StatelessWidget {
     final placed = stops.where((s) => s.lat != null && s.lon != null).toList();
     final fitPts = route.isNotEmpty ? route : placed.map((s) => LatLng(s.lat!, s.lon!)).toList();
     final (go, back) = splitRoute(route, routeTs, stops);
-    final delivery = _deliveryPlaces(placed);
 
     return FlutterMap(
       mapController: controller,
       options: MapOptions(
-        initialCameraFit: fitPts.length > 1
+        initialCameraFit: initialCenter == null && fitPts.length > 1
             ? CameraFit.bounds(bounds: LatLngBounds.fromPoints(fitPts), padding: fitPadding, maxZoom: 16)
             : null,
-        initialCenter: fitPts.isNotEmpty ? fitPts.first : const LatLng(17.49, 106.56),
-        initialZoom: 14,
+        initialCenter: initialCenter ?? (fitPts.isNotEmpty ? fitPts.first : const LatLng(17.49, 106.56)),
+        initialZoom: initialZoom ?? 14,
       ),
       children: [
         TileLayer(urlTemplate: 'https://mt0.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', userAgentPackageName: 'com.nguyenanh.nagapp'),
@@ -116,6 +151,10 @@ class FxTripRouteMap extends StatelessWidget {
                 borderStrokeWidth: 1.5,
               ),
         ]),
+        if (focusRoute != null && focusRoute!.length > 1)
+          PolylineLayer(polylines: [
+            Polyline(points: focusRoute!, color: const Color(0xFF7C3AED).withValues(alpha: 0.30), strokeWidth: 18, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
+          ]),
         if (route.length > 1) FxDirectionalRouteLayer(go: go, back: back),
         MarkerLayer(markers: [
           if (route.length > 1)
@@ -132,39 +171,6 @@ class FxTripRouteMap extends StatelessWidget {
                 ),
               ),
             ),
-          for (final g in delivery)
-            Marker(
-              point: g.center,
-              width: 34,
-              height: 34,
-              child: GestureDetector(
-                onTap: onSelect == null ? null : () => onSelect!(g.ids.first),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF16A34A),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 2.5),
-                    boxShadow: const [BoxShadow(color: Color(0x660F172A), blurRadius: 4)],
-                  ),
-                  child: const Icon(Icons.flag_rounded, size: 18, color: Colors.white),
-                ),
-              ),
-            ),
-          for (final s in placed.where((s) => s.risk?.level != 'delivery'))
-            Marker(
-              point: LatLng(s.lat!, s.lon!),
-              width: s.id == selectedId ? 40 : 34,
-              height: s.id == selectedId ? 52 : 44,
-              alignment: Alignment.topCenter,
-              child: GestureDetector(
-                onTap: onSelect == null ? null : () => onSelect!(s.id),
-                child: FxPin(
-                  color: s.risk != null ? riskOf(s.risk!.level).color : severityOf(s.severity).color,
-                  label: '${stops.indexOf(s) + 1}',
-                  selected: s.id == selectedId,
-                ),
-              ),
-            ),
           if (route.isNotEmpty)
             Marker(
               point: route.last,
@@ -173,25 +179,72 @@ class FxTripRouteMap extends StatelessWidget {
               child: FxTruckMarker(heading: lastHeading(route), name: vehicleName, plate: plate),
             ),
         ]),
+        _StopPinsLayer(stops: stops, placed: placed, selectedId: selectedId, onSelect: onSelect),
         ...extraLayers,
       ],
     );
   }
+}
 
-  /// All stops of one delivery place (wait + pour, ≤ 300 m apart, same trip) → one flag.
-  List<({LatLng center, List<String> ids})> _deliveryPlaces(List<FleetEvent> placed) {
-    const dist = Distance();
-    final out = <({LatLng center, List<String> ids, String? trip})>[];
-    for (final s in placed.where((x) => x.risk?.level == 'delivery')) {
-      final p = LatLng(s.lat!, s.lon!);
-      final g = out.where((x) => x.trip == s.tripId && dist(x.center, p) <= 300).firstOrNull;
+/// Numbered stop pins. Stops that would overlap on screen (closer than ~32 px at the current zoom, e.g. the wait and the
+/// pour at one delivery place, or the start/end yard) share ONE pin: the first number + a ×N badge. Tapping a shared pin
+/// walks through its stops one by one. Regrouped on every zoom, so zooming in separates them.
+class _StopPinsLayer extends StatelessWidget {
+  final List<FleetEvent> stops; // display order (pin numbers)
+  final List<FleetEvent> placed; // stops with a position
+  final String? selectedId;
+  final ValueChanged<String>? onSelect;
+  const _StopPinsLayer({required this.stops, required this.placed, required this.selectedId, required this.onSelect});
+
+  static const _mergePx = 32.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final camera = MapCamera.of(context);
+    final zoom = camera.zoom;
+    final acc = <({math.Point<double> xy, List<FleetEvent> items})>[];
+    for (final s in placed) {
+      final p = camera.project(LatLng(s.lat!, s.lon!), zoom);
+      final xy = math.Point<double>(p.x, p.y);
+      final g = acc.where((x) => x.xy.distanceTo(xy) <= _mergePx).firstOrNull;
       if (g != null) {
-        g.ids.add(s.id);
+        g.items.add(s);
       } else {
-        out.add((center: p, ids: [s.id], trip: s.tripId));
+        acc.add((xy: xy, items: [s]));
       }
     }
-    return [for (final g in out) (center: g.center, ids: g.ids)];
+    Color colorOf(FleetEvent e) => e.risk != null ? riskOf(e.risk!.level).color : severityOf(e.severity).color;
+    FleetEvent worst(List<FleetEvent> l) => l.firstWhere((e) => e.risk?.level == 'check',
+        orElse: () => l.firstWhere((e) => e.risk?.level == 'delivery', orElse: () => l.first));
+    final groups = [
+      for (final g in acc)
+        (
+          point: LatLng(g.items.first.lat!, g.items.first.lon!),
+          ids: [for (final e in g.items) e.id],
+          // a shared pin shows the number of the selected stop when it is one of them, else the first one
+          label: '${stops.indexOf(g.items.firstWhere((e) => e.id == selectedId, orElse: () => g.items.first)) + 1}',
+          color: colorOf(worst(g.items)),
+        ),
+    ];
+    bool isSel(List<String> ids) => selectedId != null && ids.contains(selectedId);
+    String next(List<String> ids) {
+      final i = selectedId == null ? -1 : ids.indexOf(selectedId!);
+      return ids[(i + 1) % ids.length];
+    }
+
+    return MarkerLayer(markers: [
+      for (final g in [...groups.where((g) => !isSel(g.ids)), ...groups.where((g) => isSel(g.ids))]) // selected on top
+        Marker(
+          point: g.point,
+          width: 52,
+          height: 44,
+          alignment: Alignment.topCenter,
+          child: GestureDetector(
+            onTap: onSelect == null ? null : () => onSelect!(next(g.ids)),
+            child: FxPin(color: g.color, label: g.label, badge: g.ids.length > 1 ? '×${g.ids.length}' : null, selected: isSel(g.ids)),
+          ),
+        ),
+    ]);
   }
 }
 
@@ -331,35 +384,104 @@ class FxPin extends StatelessWidget {
   final Color color;
   final String label;
   final bool selected;
-  const FxPin({super.key, required this.color, required this.label, this.selected = false});
+  final String? badge; // e.g. ×3 when several stops share this spot
+  const FxPin({super.key, required this.color, required this.label, this.selected = false, this.badge});
 
+  /// Round numbered badge with a small pointer under it; the pointer tip is the stop's position
+  /// (Marker alignment topCenter). Sizes are fixed pixels and the number ignores the system font scale, so it can
+  /// never overflow or shift on phones with large text.
   @override
   Widget build(BuildContext context) {
-    final w = selected ? 40.0 : 34.0;
-    return SizedBox(
-      width: w,
-      height: w * 1.3,
-      child: Stack(
-        alignment: Alignment.topCenter,
-        children: [
-          Icon(Icons.location_on, size: w * 1.3, color: color, shadows: const [Shadow(color: Color(0x660F172A), blurRadius: 4)]),
-          Positioned(
-            top: w * 0.27,
-            child: Container(
-              width: w * 0.5,
-              height: w * 0.5,
-              alignment: Alignment.center,
-              decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-              child: Text(label, style: TextStyle(fontSize: w * 0.3, fontWeight: FontWeight.w900, color: color, height: 1)),
+    final d = selected ? 34.0 : 28.0;
+    return MediaQuery(
+      data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
+      child: SizedBox(
+        width: 52,
+        height: 44,
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.bottomCenter,
+          children: [
+            // content sits on the bottom edge of the box: the tip of the pointer is the stop's position
+            Positioned(
+              bottom: 0,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Container(
+                        width: d,
+                        height: d,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: color,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: selected ? 3 : 2.5),
+                          boxShadow: [
+                            const BoxShadow(color: Color(0x660F172A), blurRadius: 4, offset: Offset(0, 1)),
+                            if (selected) BoxShadow(color: color.withValues(alpha: 0.45), blurRadius: 0, spreadRadius: 4),
+                          ],
+                        ),
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          softWrap: false,
+                          style: TextStyle(color: Colors.white, fontSize: selected ? 15 : 13, fontWeight: FontWeight.w900, height: 1.0),
+                        ),
+                      ),
+                      if (badge != null)
+                        Positioned(
+                          top: -6,
+                          right: -14,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF0F172A),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: Colors.white, width: 1.2),
+                            ),
+                            child: Text(badge!, style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w800, height: 1.1)),
+                          ),
+                        ),
+                    ],
+                  ),
+                  CustomPaint(size: const Size(12, 7), painter: _PinTip(color)),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 }
 
-/// The truck at its last position: top-down car icon rotated to the heading, with name / plate label.
+class _PinTip extends CustomPainter {
+  final Color color;
+  _PinTip(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = ui.Path()
+      ..moveTo(0, 0)
+      ..lineTo(size.width, 0)
+      ..lineTo(size.width / 2, size.height)
+      ..close();
+    canvas.drawPath(path, Paint()..color = Colors.white);
+    final inner = ui.Path()
+      ..moveTo(2, 0)
+      ..lineTo(size.width - 2, 0)
+      ..lineTo(size.width / 2, size.height - 2)
+      ..close();
+    canvas.drawPath(inner, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(covariant _PinTip old) => old.color != color;
+}
+
 class FxTruckMarker extends StatelessWidget {
   final double? heading;
   final String? name;
@@ -440,7 +562,7 @@ class FxRouteLegend extends StatelessWidget {
         line(kRouteBack, 'Chiều về'),
         dot(const Color(0xFF16A34A), 'Xuất phát'),
         dot(riskOf('check').color, 'Cần kiểm tra', icon: Icons.location_on),
-        dot(const Color(0xFF16A34A), 'Điểm giao', icon: Icons.flag_rounded),
+        dot(riskOf('delivery').color, 'Điểm giao', icon: Icons.location_on),
         dot(riskOf('normal').color, 'Bình thường', icon: Icons.location_on),
       ],
     );

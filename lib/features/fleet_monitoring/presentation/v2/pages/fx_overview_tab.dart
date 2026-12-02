@@ -232,6 +232,17 @@ class _FxOverviewTabState extends State<FxOverviewTab> with AutomaticKeepAliveCl
       child: ListView(
         padding: EdgeInsets.fromLTRB(14.w, 12.h, 14.w, 28.h),
         children: [
+          FxAlertDayBar(ctl: _day),
+          if (_day.canPickDay)
+          Padding(
+            padding: EdgeInsets.fromLTRB(4.w, 6.h, 4.w, 10.h),
+            child: Text(
+              _day.live
+                  ? 'Đang xem trực tiếp. Chọn ngày để xem cảnh báo của ngày đó.'
+                  : 'Cảnh báo của ngày ${DateFormat('dd/MM/yyyy').format(_day.day!)}. Bản đồ và danh sách xe luôn là trạng thái hiện tại.',
+              style: t.tiny,
+            ),
+          ),
           _hero(t, d),
           _activityCard(t, d),
           _mapCard(t, d),
@@ -249,8 +260,6 @@ class _FxOverviewTabState extends State<FxOverviewTab> with AutomaticKeepAliveCl
                       ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                       : FxPill(label: '${allAlerts.length}', tone: allAlerts.isEmpty ? FxTokens.emerald : FxTokens.red, solid: allAlerts.isNotEmpty),
                 ),
-                FxAlertDayBar(ctl: _day),
-                SizedBox(height: 10.h),
                 if (!live && _day.error != null) FxBanner(text: _day.error!, tone: FxTokens.red, icon: Icons.cloud_off_rounded),
                 if (!live && _day.loading && allAlerts.isEmpty)
                   Padding(padding: EdgeInsets.symmetric(vertical: 24.h), child: const Center(child: CircularProgressIndicator()))
@@ -387,9 +396,11 @@ class _FxOverviewTabState extends State<FxOverviewTab> with AutomaticKeepAliveCl
           ),
           SizedBox(height: 14.h),
           Row(children: [
-            mini(Icons.local_gas_station_rounded, 'Tụt dầu (7 ngày)', tt.fuelAlerts, const Color(0xFFFCA5A5)),
+            mini(Icons.local_gas_station_rounded, _day.live ? 'Tụt dầu (7 ngày)' : 'Tụt dầu trong ngày',
+                _day.live ? tt.fuelAlerts : _day.alerts.where((a) => a.category == 'fuel').length, const Color(0xFFFCA5A5)),
             SizedBox(width: 8.w),
-            mini(Icons.blender_rounded, 'Bê tông hôm nay', tt.concreteAlerts, const Color(0xFFFCD34D)),
+            mini(Icons.blender_rounded, _day.live ? 'Bê tông hôm nay' : 'Bê tông cần kiểm tra',
+                _day.live ? tt.concreteAlerts : _day.alerts.where((a) => a.category == 'concrete').length, const Color(0xFFFCD34D)),
           ]),
         ],
       ),

@@ -2,10 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:nguyenanh/features/fleet_monitoring/data/services/fleet_reads.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:nguyenanh/core/theme/ui_version_provider.dart';
 import 'package:nguyenanh/core/push/fleet_push.dart';
 import 'package:nguyenanh/features/fleet_monitoring/presentation/fleet_utils.dart';
 import 'package:nguyenanh/features/fleet_monitoring/presentation/v2/widgets/fleet_alert_bell.dart';
@@ -14,13 +11,8 @@ import 'package:nguyenanh/core/network/api_client.dart';
 import 'package:nguyenanh/core/network/auth_interceptor.dart';
 import 'package:nguyenanh/core/network/notification_socket_service.dart';
 import 'package:nguyenanh/core/network/socket_service.dart';
-import 'package:nguyenanh/features/attendance/presentation/attendance_page.dart';
-import 'package:nguyenanh/features/home/presentation/home_page.dart';
 import 'package:nguyenanh/features/home/presentation/v2/home_page_v2.dart';
-import 'package:nguyenanh/features/meal/presentation/meal_check_page.dart';
-import 'package:nguyenanh/features/profile/presentation/profile_page.dart';
 import 'package:nguyenanh/features/profile/presentation/v2/profile_page_v2.dart';
-import 'package:nguyenanh/features/reports/presentation/pages/report_page.dart';
 import 'package:nguyenanh/features/reports/presentation/v2/report_page_v2.dart';
 import 'package:nguyenanh/features/order/data/models/order_model.dart';
 import 'package:nguyenanh/features/order/order_service.dart';
@@ -28,12 +20,10 @@ import 'package:nguyenanh/features/stations/data/models/station_model.dart';
 import 'package:nguyenanh/features/stations/data/services/station_service.dart';
 import 'package:nguyenanh/features/vehicle/data/models/vehicle_model.dart';
 import 'package:nguyenanh/features/vehicle/data/services/vehicle_service.dart';
-import 'package:nguyenanh/features/vehicle/presentation/vehicle_management_page.dart';
 import 'package:nguyenanh/features/vehicle/presentation/v2/vehicle_management_page_v2.dart';
 import 'package:nguyenanh/features/vtracking/data/models/vtracking_vehicle.dart';
 import 'package:nguyenanh/features/vtracking/data/services/vtracking_service.dart';
 import 'package:nguyenanh/l10n/app_localizations.dart';
-import 'package:nguyenanh/features/chatbot/presentation/widgets/chatbot_bubble.dart';
 import 'package:nguyenanh/features/chatbot/presentation/v2/widgets/chatbot_bubble_v2.dart';
 
 /// Global key to open the main shell's side drawer from any page.
@@ -312,12 +302,8 @@ class _MainShellState extends State<MainShell> {
       builder: (context) {
         final children = <Widget>[];
         final destinations = <NavigationDestination>[];
-        // v2 = redesigned screens (UiVersionProvider); v1 = original screens, kept for rollback.
-        final newUi = context.watch<UiVersionProvider>().isNewUi;
-
         // 1. Home
-        children.add(newUi
-            ? HomePageV2(
+        children.add(HomePageV2(
                 orders: _yardOrders,
                 pendingOrders: _pendingOrders,
                 collectingOrders: _collectingOrders,
@@ -331,22 +317,7 @@ class _MainShellState extends State<MainShell> {
                 isLoading: _isLoading,
                 error: _error,
                 onRefresh: _loadData,
-              )
-            : HomePage(
-          orders: _yardOrders,
-          pendingOrders: _pendingOrders,
-          collectingOrders: _collectingOrders,
-          stations: _stations,
-          vtrackingVehicles: _vtrackingVehicles,
-          vehicles: _vehicles,
-          vehicleService: _vehicleService,
-          socketService: _socketService,
-          notificationService: _notificationService,
-          orderService: _orderService,
-          isLoading: _isLoading,
-          error: _error,
-          onRefresh: _loadData,
-        ));
+              ));
         destinations.add(NavigationDestination(
           icon: const Icon(Icons.dashboard_outlined),
           selectedIcon: const Icon(Icons.dashboard_rounded),
@@ -357,17 +328,7 @@ class _MainShellState extends State<MainShell> {
         int tripsTabIndex = -1;
         if (_canViewTripsTab) {
           tripsTabIndex = children.length;
-          children.add(newUi
-              ? VehicleManagementPageV2(
-                  pendingOrders: _pendingOrders,
-                  vehicles: _allVehicles,
-                  vtrackingVehicles: _allVtrackingVehicles,
-                  stations: _stations,
-                  initialDate: _targetTripDate,
-                  onRefresh: _loadData,
-                  notificationService: _notificationService,
-                )
-              : VehicleManagementPage(
+          children.add(VehicleManagementPageV2(
                   pendingOrders: _pendingOrders,
                   vehicles: _allVehicles,
                   vtrackingVehicles: _allVtrackingVehicles,
@@ -393,7 +354,7 @@ class _MainShellState extends State<MainShell> {
               });
             }
           }
-          children.add(newUi ? ReportPageV2(onNavigateTrips: reportsToTrips) : ReportPage(onNavigateTrips: reportsToTrips));
+          children.add(ReportPageV2(onNavigateTrips: reportsToTrips));
           destinations.add(NavigationDestination(
             icon: const Icon(Icons.bar_chart_outlined),
             selectedIcon: const Icon(Icons.bar_chart_rounded),
@@ -414,9 +375,7 @@ class _MainShellState extends State<MainShell> {
           FleetPush.instance.unregister(); // this phone stops receiving fleet alerts
           FleetReads.instance.clear();
         }
-        children.add(newUi
-            ? ProfilePageV2(onNavigateHome: profileHome, onNavigateTrips: profileTrips, onLogout: profileLogout)
-            : ProfilePage(onNavigateHome: profileHome, onNavigateTrips: profileTrips, onLogout: profileLogout));
+        children.add(ProfilePageV2(onNavigateHome: profileHome, onNavigateTrips: profileTrips, onLogout: profileLogout));
         destinations.add(NavigationDestination(
           icon: const Icon(Icons.person_outline_rounded),
           selectedIcon: const Icon(Icons.person_rounded),
@@ -430,22 +389,11 @@ class _MainShellState extends State<MainShell> {
           key: mainShellScaffoldKey,
           backgroundColor: colorScheme.surface,
           bottomNavigationBar: Container(
-            decoration: newUi
-                // v2: flat bar with a hairline top border; colours come from AppThemeV2.navigationBarTheme
-                ? BoxDecoration(
-                    color: colorScheme.surface,
-                    border: Border(top: BorderSide(color: colorScheme.outlineVariant)),
-                  )
-                : BoxDecoration(
-                    color: theme.navigationBarTheme.backgroundColor ?? colorScheme.surface,
-                    boxShadow: [
-                      BoxShadow(
-                        color: colorScheme.shadow.withOpacity(0.04),
-                        blurRadius: 10,
-                        offset: const Offset(0, -4),
-                      ),
-                    ],
-                  ),
+            // flat bar with a hairline top border; colours come from AppThemeV2.navigationBarTheme
+            decoration: BoxDecoration(
+              color: colorScheme.surface,
+              border: Border(top: BorderSide(color: colorScheme.outlineVariant)),
+            ),
             child: SafeArea(
               child: NavigationBar(
                 selectedIndex: cleanIndex,
@@ -454,7 +402,6 @@ class _MainShellState extends State<MainShell> {
                 },
                 backgroundColor: Colors.transparent,
                 elevation: 0,
-                indicatorColor: newUi ? null : colorScheme.primary.withOpacity(0.1),
                 destinations: destinations,
               ),
             ),
@@ -469,7 +416,7 @@ class _MainShellState extends State<MainShell> {
 
     // Tạm thời ẩn Bong bóng Trợ lý AI
     if (false && _canAIAssistant) {
-      return context.watch<UiVersionProvider>().isNewUi ? ChatbotBubbleV2(child: shell) : ChatbotBubble(child: shell);
+      return ChatbotBubbleV2(child: shell);
     }
     return shell;
   }

@@ -2,18 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:provider/provider.dart';
 
 import 'package:nguyenanh/core/push/fleet_push.dart';
-import 'package:nguyenanh/core/theme/ui_version_provider.dart';
 import 'package:nguyenanh/core/ui_v2/fx_tokens.dart';
 import 'package:nguyenanh/core/ui_v2/fx_ui.dart';
 import 'package:nguyenanh/features/fleet_monitoring/data/models/fleet_models.dart';
 import 'package:nguyenanh/features/fleet_monitoring/data/services/fleet_monitoring_service.dart';
 import 'package:nguyenanh/features/fleet_monitoring/data/services/fleet_reads.dart';
-import 'package:nguyenanh/features/fleet_monitoring/presentation/fleet_monitoring_entry.dart';
+import 'package:nguyenanh/features/fleet_monitoring/presentation/v2/pages/fx_monitoring_page.dart';
 import 'package:nguyenanh/features/fleet_monitoring/presentation/fleet_utils.dart';
-import 'package:nguyenanh/features/fleet_monitoring/presentation/v1/widgets/fleet_event_sheet.dart' as v1;
 import 'package:nguyenanh/features/fleet_monitoring/presentation/v2/widgets/fx_alert_day.dart';
 import 'package:nguyenanh/features/fleet_monitoring/presentation/v2/widgets/fx_event_sheet.dart';
 
@@ -79,18 +76,13 @@ class FleetAlertsStore extends ChangeNotifier {
 /// Opens one alert (from the bell or from a tapped push): the fleet screens + the alert detail on top.
 void openFleetAlert(BuildContext context, {String? eventId, required String category, FleetPermissions? perms}) {
   final nav = Navigator.of(context);
-  final newUi = context.read<UiVersionProvider>().isNewUi;
-  nav.push(MaterialPageRoute(builder: (_) => FleetMonitoringEntry(perms: perms)));
+  nav.push(MaterialPageRoute(builder: (_) => FxMonitoringPage(perms: perms)));
   if (eventId == null || eventId.isEmpty) return;
   WidgetsBinding.instance.addPostFrameCallback((_) {
     final ctx = nav.context;
     if (!ctx.mounted) return;
     final review = perms?.concreteReview ?? false;
-    if (newUi) {
-      showFxEventSheet(ctx, eventId: eventId, category: category, cameraAllowed: review);
-    } else {
-      v1.showFleetEventSheet(ctx, eventId: eventId, category: category, cameraAllowed: review);
-    }
+    showFxEventSheet(ctx, eventId: eventId, category: category, cameraAllowed: review);
   });
 }
 
