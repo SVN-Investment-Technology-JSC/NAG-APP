@@ -275,5 +275,13 @@
   "errorForbidden403": "Bạn không có quyền thực hiện thao tác này (403).",
   "errorNotFound404": "Không tìm thấy đường dẫn dịch vụ (404).",
   "errorDialogTitle": "Lỗi",
-  "closeButton": "Đóng"
+  "closeButton": "Đóng",
+  "updateAvailableTitle": "Có phiên bản mới",
+  "updateAvailableBody": "Đã có phiên bản mới của ứng dụng. Hãy cập nhật để dùng tính năng mới và nhận bản sửa lỗi.",
+  "updateAvailableBodyVersion": "Đã có phiên bản {version}. Hãy cập nhật để dùng tính năng mới và nhận bản sửa lỗi.",
+  "updateNow": "Cập nhật",
+  "updateLater": "Để sau",
+  "updateDownloaded": "Đã tải xong bản cập nhật. Cài đặt ngay?",
+  "updateInstall": "Cài đặt",
+  "updateDownloading": "Đang tải bản cập nhật ở chế độ nền…"
 }

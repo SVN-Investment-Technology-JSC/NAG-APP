@@ -732,4 +732,31 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get closeButton => 'Đóng';
+
+  @override
+  String get updateAvailableTitle => 'Có phiên bản mới';
+
+  @override
+  String get updateAvailableBody =>
+      'Đã có phiên bản mới của ứng dụng. Hãy cập nhật để dùng tính năng mới và nhận bản sửa lỗi.';
+
+  @override
+  String updateAvailableBodyVersion(String version) {
+    return 'Đã có phiên bản $version. Hãy cập nhật để dùng tính năng mới và nhận bản sửa lỗi.';
+  }
+
+  @override
+  String get updateNow => 'Cập nhật';
+
+  @override
+  String get updateLater => 'Để sau';
+
+  @override
+  String get updateDownloaded => 'Đã tải xong bản cập nhật. Cài đặt ngay?';
+
+  @override
+  String get updateInstall => 'Cài đặt';
+
+  @override
+  String get updateDownloading => 'Đang tải bản cập nhật ở chế độ nền…';
 }

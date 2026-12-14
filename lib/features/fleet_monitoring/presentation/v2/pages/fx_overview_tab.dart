@@ -13,6 +13,7 @@ import 'package:nguyenanh/core/ui_v2/fx_tokens.dart';
 import 'package:nguyenanh/features/fleet_monitoring/presentation/v2/widgets/fx_alert_day.dart';
 import 'package:nguyenanh/features/fleet_monitoring/presentation/v2/widgets/fx_event_sheet.dart';
 import 'package:nguyenanh/features/fleet_monitoring/presentation/v2/widgets/fx_trip_route_map.dart';
+import 'package:nguyenanh/features/fleet_monitoring/presentation/v2/widgets/fx_vehicle_heading.dart';
 import 'package:nguyenanh/core/ui_v2/fx_ui.dart';
 
 /// "Tổng quan" (v2). Same data and refresh rule as v1 (overview every 30 s), new layout.
@@ -631,16 +632,15 @@ class _FxOverviewTabState extends State<FxOverviewTab> with AutomaticKeepAliveCl
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(children: [
-                        if (!read) ...[
-                          Container(width: 8, height: 8, decoration: const BoxDecoration(color: FxTokens.blue, shape: BoxShape.circle)),
-                          SizedBox(width: 6.w),
+                      FxVehicleHeading(
+                        code: a.vehicleCode,
+                        plate: a.vehiclePlate,
+                        unread: !read,
+                        pills: [
+                          FxPill(label: tone.label, tone: tone.color),
+                          if (a.reviewed) const FxReviewedPill(),
                         ],
-                        Flexible(child: Text(a.vehicleCode, style: t.h3, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                        SizedBox(width: 6.w),
-                        FxPill(label: tone.label, tone: tone.color),
-                        if (a.reviewed) ...[SizedBox(width: 4.w), const FxReviewedPill()],
-                      ]),
+                      ),
                       SizedBox(height: 3.h),
                       Text(head,
                           style: t.small.copyWith(color: t.text, fontWeight: read ? FontWeight.w400 : FontWeight.w700),

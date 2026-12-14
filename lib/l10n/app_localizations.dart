@@ -1495,6 +1495,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Close'**
   String get closeButton;
+
+  /// No description provided for @updateAvailableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New version available'**
+  String get updateAvailableTitle;
+
+  /// No description provided for @updateAvailableBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A new version of the app is available. Update to get the latest features and fixes.'**
+  String get updateAvailableBody;
+
+  /// No description provided for @updateAvailableBodyVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {version} is available. Update to get the latest features and fixes.'**
+  String updateAvailableBodyVersion(String version);
+
+  /// No description provided for @updateNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Update'**
+  String get updateNow;
+
+  /// No description provided for @updateLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get updateLater;
+
+  /// No description provided for @updateDownloaded.
+  ///
+  /// In en, this message translates to:
+  /// **'The update is downloaded. Install it now?'**
+  String get updateDownloaded;
+
+  /// No description provided for @updateInstall.
+  ///
+  /// In en, this message translates to:
+  /// **'Install'**
+  String get updateInstall;
+
+  /// No description provided for @updateDownloading.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading the update in the background…'**
+  String get updateDownloading;
 }
 
 class _AppLocalizationsDelegate

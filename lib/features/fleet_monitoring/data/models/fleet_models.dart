@@ -567,6 +567,7 @@ class FleetAlert {
   final String severity;
   final String title;
   final String vehicleCode;
+  final String vehiclePlate;
   final String startedAt;
   final double? durationS;
   final double? deltaPct;
@@ -583,6 +584,7 @@ class FleetAlert {
     required this.severity,
     required this.title,
     required this.vehicleCode,
+    this.vehiclePlate = '',
     required this.startedAt,
     this.durationS,
     this.deltaPct,
@@ -600,6 +602,7 @@ class FleetAlert {
         severity: e.severity,
         title: e.title,
         vehicleCode: e.vehicleCode,
+        vehiclePlate: e.vehiclePlate,
         startedAt: e.startedAt,
         durationS: e.durationS,
         deltaPct: _d(e.evidence['delta_pct']),
@@ -616,6 +619,7 @@ class FleetAlert {
         severity: _s(j['severity']) ?? 'info',
         title: _s(j['title']) ?? '',
         vehicleCode: _s(j['vehicle_code']) ?? '',
+        vehiclePlate: _s(j['vehicle_plate']) ?? '',
         startedAt: _s(j['started_at']) ?? '',
         durationS: _d(j['duration_s']),
         deltaPct: _d(j['delta_pct']),
