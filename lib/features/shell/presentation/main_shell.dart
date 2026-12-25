@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:nguyenanh/features/fleet_monitoring/data/services/fleet_reads.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:nguyenanh/core/push/fleet_push.dart';
+import 'package:nguyenanh/core/update/app_update_watcher.dart';
 import 'package:nguyenanh/features/fleet_monitoring/presentation/fleet_utils.dart';
 import 'package:nguyenanh/features/fleet_monitoring/presentation/v2/widgets/fleet_alert_bell.dart';
 import 'package:nguyenanh/features/user_manage/data/services/user_manage_service.dart';
@@ -416,8 +417,8 @@ class _MainShellState extends State<MainShell> {
 
     // Tạm thời ẩn Bong bóng Trợ lý AI
     if (false && _canAIAssistant) {
-      return ChatbotBubbleV2(child: shell);
+      return AppUpdateWatcher(child: ChatbotBubbleV2(child: shell));
     }
-    return shell;
+    return AppUpdateWatcher(child: shell);          // offers a newer Google Play / App Store version
   }
 }

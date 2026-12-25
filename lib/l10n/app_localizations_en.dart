@@ -730,4 +730,31 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get closeButton => 'Close';
+
+  @override
+  String get updateAvailableTitle => 'New version available';
+
+  @override
+  String get updateAvailableBody =>
+      'A new version of the app is available. Update to get the latest features and fixes.';
+
+  @override
+  String updateAvailableBodyVersion(String version) {
+    return 'Version $version is available. Update to get the latest features and fixes.';
+  }
+
+  @override
+  String get updateNow => 'Update';
+
+  @override
+  String get updateLater => 'Later';
+
+  @override
+  String get updateDownloaded => 'The update is downloaded. Install it now?';
+
+  @override
+  String get updateInstall => 'Install';
+
+  @override
+  String get updateDownloading => 'Downloading the update in the background…';
 }

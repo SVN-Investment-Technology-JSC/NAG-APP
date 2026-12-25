@@ -275,5 +275,14 @@
   "errorForbidden403": "You do not have permission to perform this action (403).",
   "errorNotFound404": "Service path not found (404).",
   "errorDialogTitle": "Error",
-  "closeButton": "Close"
+  "closeButton": "Close",
+  "updateAvailableTitle": "New version available",
+  "updateAvailableBody": "A new version of the app is available. Update to get the latest features and fixes.",
+  "updateAvailableBodyVersion": "Version {version} is available. Update to get the latest features and fixes.",
+  "@updateAvailableBodyVersion": {"placeholders": {"version": {"type": "String"}}},
+  "updateNow": "Update",
+  "updateLater": "Later",
+  "updateDownloaded": "The update is downloaded. Install it now?",
+  "updateInstall": "Install",
+  "updateDownloading": "Downloading the update in the background…"
 }
