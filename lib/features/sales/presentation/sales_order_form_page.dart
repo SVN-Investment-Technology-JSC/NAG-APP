@@ -302,13 +302,10 @@ class _SalesOrderFormPageState extends State<SalesOrderFormPage> {
         salesTextField(_ncPhone, 'SĐT', keyboard: TextInputType.phone),
         Padding(
           padding: EdgeInsets.only(bottom: 10.h),
-          child: SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(value: 'business', label: Text('Doanh nghiệp')),
-              ButtonSegment(value: 'individual', label: Text('Cá nhân')),
-            ],
-            selected: {_ncType},
-            onSelectionChanged: (s) => setState(() => _ncType = s.first),
+          child: SalesChoiceGroup<String>(
+            options: const [('business', 'Doanh nghiệp'), ('individual', 'Cá nhân')],
+            value: _ncType,
+            onChanged: (v) => setState(() => _ncType = v),
           ),
         ),
       ],
@@ -423,10 +420,10 @@ class _SalesOrderFormPageState extends State<SalesOrderFormPage> {
         salesTextField(_est, 'KL dự kiến (m³)', keyboard: const TextInputType.numberWithOptions(decimal: true)),
       Padding(
         padding: EdgeInsets.only(bottom: 10.h),
-        child: SegmentedButton<String>(
-          segments: kPumpLabel.entries.map((e) => ButtonSegment(value: e.key, label: Text(e.value))).toList(),
-          selected: {_pump},
-          onSelectionChanged: (v) => setState(() => _pump = v.first),
+        child: SalesChoiceGroup<String>(
+          options: kPumpLabel.entries.map((e) => (e.key, e.value)).toList(),
+          value: _pump,
+          onChanged: (v) => setState(() => _pump = v),
         ),
       ),
       if (_pump != 'none') salesTextField(_pumpLen, 'Chiều dài bơm (m)', keyboard: TextInputType.number),

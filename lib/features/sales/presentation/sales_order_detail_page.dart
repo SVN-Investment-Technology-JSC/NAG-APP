@@ -7,6 +7,7 @@ import 'package:nguyenanh/core/ui_v2/fx_ui.dart';
 import 'package:nguyenanh/features/sales/data/sales_models.dart';
 import 'package:nguyenanh/features/sales/data/sales_service.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_actions.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_extra.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_order_form_page.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_ui.dart';
 
@@ -306,6 +307,9 @@ class _SalesOrderDetailPageState extends State<SalesOrderDetailPage> {
           if (o.productionNote != null) SalesInfoRow('Ghi chú SX', o.productionNote),
         ]),
       ),
+      if (['approved', 'confirmed', 'in_progress', 'completed'].contains(o.status) &&
+          o.mixerVehicles.length + o.pumpVehicles.length > 0)
+        OrderLinksCard(orderId: o.id, version: o.version),
       if (o.actual != null && o.actual!.trips.isNotEmpty) _tripsCard(o.actual!, t),
       if (o.logs.isNotEmpty) _logCard(o, t),
     ];

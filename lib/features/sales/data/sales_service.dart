@@ -150,4 +150,24 @@ class SalesService {
       SalesSite.fromJson(_map(_data(await _dio.put('/sales/sites/$id', data: body))));
 
   Future<void> deleteSite(int id) => _dio.delete('/sales/sites/$id');
+
+  // ── links / report / day plan / customer accounts (raw maps: read-only views) ──
+  Future<Map<String, dynamic>> links(int orderId) async =>
+      _map(_data(await _dio.get('/sales/orders/$orderId/links', options: Options(receiveTimeout: const Duration(seconds: 45)))));
+
+  Future<Map<String, dynamic>> dayPlan(String date) async => _map(_data(await _dio.get('/sales/day-plan', queryParameters: {'date': date})));
+
+  Future<Map<String, dynamic>> report({required String from, required String to, required String group}) async =>
+      _map(_data(await _dio.get('/sales/report', queryParameters: {'from': from, 'to': to, 'group': group})));
+
+  Future<({int pending, List<Map<String, dynamic>> items})> portalAccounts({String? status}) async {
+    final d = _map(_data(await _dio.get('/sales/portal-accounts', queryParameters: {if (status != null) 'status': status})));
+    return (pending: (d['pending'] as num?)?.toInt() ?? 0, items: _items(d));
+  }
+
+  Future<void> approveAccount(int id, {int? customerId, int? salesUserId}) =>
+      _dio.post('/sales/portal-accounts/$id/approve', data: {'customer_id': ?customerId, 'sales_user_id': ?salesUserId});
+
+  Future<void> setAccountStatus(int id, String action, {String? reason}) =>
+      _dio.post('/sales/portal-accounts/$id/$action', data: {'reason': ?reason});
 }

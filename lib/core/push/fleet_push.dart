@@ -23,7 +23,10 @@ class FleetPushTarget {
   final String? eventId; // fleet event id, or the sales order id when [isSales]
   final String category; // fuel | concrete, or the sales action
   final bool isSales;
-  const FleetPushTarget({this.eventId, required this.category, this.isSales = false});
+
+  /// Customer app notification (order of the signed-in customer).
+  final bool isPortal;
+  const FleetPushTarget({this.eventId, required this.category, this.isSales = false, this.isPortal = false});
 }
 
 /// Real-time push for "Giám sát xe" alerts (Firebase Cloud Messaging).
@@ -127,7 +130,7 @@ class FleetPush extends ChangeNotifier {
       pushTick++;
       notifyListeners();
     }
-    final sales = m.data['type'] == 'sales_order';
+    final sales = m.data['type'] == 'sales_order' || m.data['type'].toString().startsWith('sales_portal');
     if (sales) SalesSignals.instance.bump(); // open sales screens reload
     final channel = sales ? _salesChannel : _channel;
     final n = m.notification;
@@ -167,12 +170,14 @@ class FleetPush extends ChangeNotifier {
 
   void _handleData(Map<String, dynamic> d) {
     final type = d['type'];
-    if (type != 'fleet_alert' && type != 'fleet_test' && type != 'sales_order') return;
+    final portal = type == 'sales_portal_order' || type == 'sales_portal_account';
+    if (type != 'fleet_alert' && type != 'fleet_test' && type != 'sales_order' && !portal) return;
     final id = (d['event_id'] ?? '').toString();
     final target = FleetPushTarget(
-      eventId: id.isEmpty ? null : id,
+      eventId: id.isEmpty || type == 'sales_portal_account' ? null : id,
       category: (d['category'] ?? 'fuel').toString(),
       isSales: type == 'sales_order',
+      isPortal: portal,
     );
     if (onOpen != null && ApiClient.navigatorKey.currentState != null) {
       onOpen!(target);
@@ -228,9 +233,25 @@ class FleetPush extends ChangeNotifier {
     }
   }
 
+  /// Device endpoints: staff (fleet + sales alerts) or the customer app.
+  bool _portal = false;
+  String get _devicesPath => _portal ? '/sales/portal/devices' : '/fleet-push/devices';
+
+  /// Staff app: register this phone for fleet / sales alerts ([allowed] = has one of those permissions).
+  Future<void> syncForStaff({required bool allowed}) async {
+    _portal = false;
+    await syncForUser(allowed: allowed);
+  }
+
+  /// Customer app: register this phone for the customer's order notifications.
+  Future<void> syncForCustomer() async {
+    _portal = true;
+    await syncForUser(allowed: true);
+  }
+
   Future<void> _register(String token) async {
     try {
-      await ApiClient.dio.post('/fleet-push/devices', data: {
+      await ApiClient.dio.post(_devicesPath, data: {
         'token': token,
         'platform': Platform.isIOS ? 'ios' : 'android',
         'app_version': (await PackageInfo.fromPlatform()).version,
@@ -243,14 +264,15 @@ class FleetPush extends ChangeNotifier {
   }
 
   /// On logout / when the permission was removed: forget this phone on the server and drop the token.
-  Future<void> unregister() async {
+  Future<void> unregister({bool? portal}) async {
+    if (portal != null) _portal = portal;
     if (!_ready) return;
     // read the session token first: on logout the app clears it right after calling us
     final access = (await SharedPreferences.getInstance()).getString('access_token');
     final t = _token ?? await FirebaseMessaging.instance.getToken().catchError((_) => null);
     if (t != null && access != null) {
       try {
-        await ApiClient.dio.post('/fleet-push/devices/remove',
+        await ApiClient.dio.post('$_devicesPath/remove',
             data: {'token': t}, options: Options(headers: {'Authorization': 'Bearer $access'}));
       } catch (_) {}
     }

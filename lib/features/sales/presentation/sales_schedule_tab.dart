@@ -331,10 +331,10 @@ class SalesScheduleTabState extends State<SalesScheduleTab> with AutomaticKeepAl
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SegmentedButton<bool>(
-                    segments: const [ButtonSegment(value: true, label: Text('Đang mở')), ButtonSegment(value: false, label: Text('Tất cả'))],
-                    selected: {_openOnly},
-                    onSelectionChanged: (v) => set(() => _openOnly = v.first),
+                  SalesChoiceGroup<bool>(
+                    options: const [(true, 'Đang mở'), (false, 'Tất cả')],
+                    value: _openOnly,
+                    onChanged: (v) => set(() => _openOnly = v),
                   ),
                   SizedBox(height: 12.h),
                   DropdownButtonFormField<int?>(

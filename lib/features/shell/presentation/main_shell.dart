@@ -127,7 +127,7 @@ class _MainShellState extends State<MainShell> {
       if (!fleetPerms.any) return;
       openFleetAlert(ctx, eventId: target.eventId, category: target.category, perms: fleetPerms);
     };
-    push.syncForUser(allowed: fleetPerms.any || salesPerms.any);
+    push.syncForStaff(allowed: fleetPerms.any || salesPerms.any);
     final pending = push.takePending();
     if (pending != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => push.onOpen?.call(pending));

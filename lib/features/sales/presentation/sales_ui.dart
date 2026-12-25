@@ -15,7 +15,8 @@ import 'package:nguyenanh/features/user_manage/data/services/user_manage_service
 class SalesPerms {
   final bool viewSchedule, viewAll, create, update, propose, approve, confirm, confirmLate, editConfirmed, dispatch, cancel, settings;
   final bool viewProduction, operate;
-  final bool viewCustomers, createCustomer, updateCustomer, deleteCustomer;
+  final bool viewCustomers, createCustomer, updateCustomer, deleteCustomer, approveAccount;
+  final bool viewReport;
 
   const SalesPerms({
     this.viewSchedule = false,
@@ -36,13 +37,16 @@ class SalesPerms {
     this.createCustomer = false,
     this.updateCustomer = false,
     this.deleteCustomer = false,
+    this.approveAccount = false,
+    this.viewReport = false,
   });
 
   static const schedule = '/sales/schedule';
   static const production = '/sales/production';
   static const customers = '/sales/customers';
+  static const report = '/sales/report';
 
-  bool get any => viewSchedule || viewProduction || viewCustomers;
+  bool get any => viewSchedule || viewProduction || viewCustomers || viewReport;
 
   static SalesPerms fromList(String role, List<String> perms) {
     final admin = role == 'admin';
@@ -66,6 +70,8 @@ class SalesPerms {
       createCustomer: k(customers, 'create'),
       updateCustomer: k(customers, 'update'),
       deleteCustomer: k(customers, 'delete'),
+      approveAccount: k(customers, 'approve_account'),
+      viewReport: k(report, 'view'),
     );
   }
 
@@ -135,6 +141,7 @@ const Map<String, String> kActionLabel = {
   'production_update': 'SX cập nhật',
   'postpone': 'Hoãn',
   'cancel': 'Huỷ',
+  'customer_update': 'Khách báo KL',
 };
 
 /// Statuses shown by the "Đang mở" filter (default).
@@ -339,4 +346,26 @@ class SalesLoading extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Padding(padding: EdgeInsets.symmetric(vertical: 48.h), child: const Center(child: CircularProgressIndicator()));
+}
+
+/// Single choice as chips that wrap to the next line (never breaks words on a narrow phone with large text,
+/// unlike SegmentedButton).
+class SalesChoiceGroup<T> extends StatelessWidget {
+  final List<(T, String)> options;
+  final T value;
+  final ValueChanged<T>? onChanged;
+  const SalesChoiceGroup({super.key, required this.options, required this.value, this.onChanged});
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+        spacing: 8.w,
+        runSpacing: 6.h,
+        children: options
+            .map((o) => ChoiceChip(
+                  label: Text(o.$2),
+                  selected: o.$1 == value,
+                  onSelected: onChanged == null ? null : (_) => onChanged!(o.$1),
+                ))
+            .toList(),
+      );
 }

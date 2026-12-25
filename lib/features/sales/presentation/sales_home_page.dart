@@ -8,6 +8,7 @@ import 'package:nguyenanh/features/sales/data/sales_models.dart';
 import 'package:nguyenanh/features/sales/data/sales_service.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_actions.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_customers_tab.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_extra.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_order_detail_page.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_production_tab.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_schedule_tab.dart';
@@ -59,6 +60,7 @@ class _SalesHomePageState extends State<SalesHomePage> {
       if (p.viewSchedule) ('Lịch đổ', Icons.event_note_rounded, SalesScheduleTab(perms: p)),
       if (p.viewProduction) ('Sản xuất', Icons.factory_rounded, SalesProductionTab(perms: p)),
       if (p.viewCustomers) ('Khách hàng', Icons.contacts_rounded, SalesCustomersTab(perms: p)),
+      if (p.viewReport) ('Báo cáo', Icons.bar_chart_rounded, const SalesReportTab()),
     ];
     if (tabs.isEmpty) {
       return Scaffold(
@@ -86,6 +88,8 @@ class _SalesHomePageState extends State<SalesHomePage> {
           bottom: tabs.length < 2
               ? null
               : TabBar(
+                  isScrollable: tabs.length > 3,
+                  tabAlignment: tabs.length > 3 ? TabAlignment.start : null,
                   tabs: tabs.map((e) => Tab(icon: Icon(e.$2, size: 18.sp), text: e.$1, iconMargin: EdgeInsets.only(bottom: 2.h))).toList(),
                 ),
         ),

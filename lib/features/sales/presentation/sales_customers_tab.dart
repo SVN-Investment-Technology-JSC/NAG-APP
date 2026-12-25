@@ -9,6 +9,7 @@ import 'package:nguyenanh/core/ui_v2/fx_ui.dart';
 import 'package:nguyenanh/features/sales/data/sales_models.dart';
 import 'package:nguyenanh/features/sales/data/sales_service.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_actions.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_extra.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_ui.dart';
 
 /// "Khách hàng & công trình": searchable list; detail with sites.
@@ -31,6 +32,8 @@ class _SalesCustomersTabState extends State<SalesCustomersTab> with AutomaticKee
   bool _more = false;
   String? _error;
   Timer? _debounce;
+  String _view = 'customers';
+  int _pending = 0;
 
   @override
   bool get wantKeepAlive => true;
@@ -39,7 +42,25 @@ class _SalesCustomersTabState extends State<SalesCustomersTab> with AutomaticKee
   void initState() {
     super.initState();
     _load();
+    if (widget.perms.approveAccount) {
+      _api.portalAccounts(status: 'pending').then((r) {
+        if (mounted) setState(() => _pending = r.pending);
+      }).catchError((_) {});
+    }
   }
+
+  Widget _viewSwitch() => Padding(
+        padding: EdgeInsets.only(bottom: 8.h),
+        child: FxSegmented<String>(
+          dense: true,
+          segments: [
+            const FxSegment('customers', 'Khách hàng'),
+            FxSegment('accounts', _pending > 0 ? 'Tài khoản app ($_pending)' : 'Tài khoản app'),
+          ],
+          value: _view,
+          onChanged: (v) => setState(() => _view = v),
+        ),
+      );
 
   @override
   void dispose() {
@@ -88,6 +109,15 @@ class _SalesCustomersTabState extends State<SalesCustomersTab> with AutomaticKee
   Widget build(BuildContext context) {
     super.build(context);
     final t = FxTokens.of(context);
+    if (_view == 'accounts') {
+      return Scaffold(
+        backgroundColor: t.bg,
+        body: Column(children: [
+          Padding(padding: EdgeInsets.fromLTRB(14.w, 8.h, 14.w, 0), child: _viewSwitch()),
+          Expanded(child: PortalAccountsView(onPending: (n) => setState(() => _pending = n))),
+        ]),
+      );
+    }
     return Scaffold(
       backgroundColor: t.bg,
       floatingActionButton: widget.perms.createCustomer
@@ -109,6 +139,7 @@ class _SalesCustomersTabState extends State<SalesCustomersTab> with AutomaticKee
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(14.w, 8.h, 14.w, 96.h),
             children: [
+              if (widget.perms.approveAccount) _viewSwitch(),
               FxSearchField(
                 hint: 'Tên, SĐT, MST, công trình',
                 onChanged: (v) {
@@ -363,13 +394,10 @@ class _SalesCustomerPageState extends State<SalesCustomerPage> {
                     ),
                   FxCard(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      SegmentedButton<String>(
-                        segments: const [
-                          ButtonSegment(value: 'business', label: Text('Doanh nghiệp')),
-                          ButtonSegment(value: 'individual', label: Text('Cá nhân')),
-                        ],
-                        selected: {_type},
-                        onSelectionChanged: _canEdit ? (s) => setState(() => _type = s.first) : null,
+                      SalesChoiceGroup<String>(
+                        options: const [('business', 'Doanh nghiệp'), ('individual', 'Cá nhân')],
+                        value: _type,
+                        onChanged: _canEdit ? (v) => setState(() => _type = v) : null,
                       ),
                       SizedBox(height: 12.h),
                       _field(_name, 'Tên khách'),
@@ -575,7 +603,7 @@ class _SiteSheetState extends State<_SiteSheet> {
           SizedBox(height: 12.h),
           salesTextField(_name, 'Tên công trình'),
           salesTextField(_address, 'Địa chỉ'),
-          salesTextField(_latlng, 'Toạ độ (dán từ Google Maps)', hint: '17.4681, 106.6223'),
+          salesTextField(_latlng, 'Toạ độ', hint: 'Dán từ Google Maps: 17.4681, 106.6223'),
           salesTextField(_contact, 'Người nhận'),
           salesTextField(_contactPhone, 'SĐT người nhận', keyboard: TextInputType.phone),
           salesTextField(_note, 'Ghi chú', maxLines: 2),

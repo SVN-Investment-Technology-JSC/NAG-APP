@@ -49,6 +49,13 @@ class AuthInterceptor extends Interceptor {
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) async {
     final statusCode = err.response?.statusCode;
+    // customer app (own token, no staff refresh): 401 = sign in again
+    if (err.requestOptions.path.contains('/sales/portal/')) {
+      final path = err.requestOptions.path;
+      if (statusCode == 401 && !path.contains('/login') && !path.contains('/register')) _forceLogout();
+      handler.next(err);
+      return;
+    }
     if ((statusCode != 401 && statusCode != 403) ||
         err.requestOptions.path.contains('/auth/login') ||
         err.requestOptions.path.contains('/auth/refresh')) {

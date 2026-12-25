@@ -15,12 +15,16 @@ import 'package:nguyenanh/core/network/api_client.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_home_page.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_order_detail_page.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_ui.dart';
+import 'package:nguyenanh/features/sales_portal/portal_pages.dart';
 import 'package:nguyenanh/l10n/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final _api = Platform.environment['SALES_E2E_API'];
 final _password = Platform.environment['SALES_E2E_PASSWORD'] ?? '';
 final _shots = Platform.environment['SALES_E2E_SHOTS'];
+// responsive pass: SALES_E2E_W=320 SALES_E2E_SCALE=1.3
+final _w = double.tryParse(Platform.environment['SALES_E2E_W'] ?? '') ?? 360;
+final _scale = double.tryParse(Platform.environment['SALES_E2E_SCALE'] ?? '') ?? 1.0;
 
 Future<void> _loadFonts() async {
   final root = Platform.environment['FLUTTER_ROOT'] ?? '/home/tho/flutter';
@@ -64,6 +68,7 @@ Widget _app(Widget home) => ScreenUtilInit(
           GlobalCupertinoLocalizations.delegate,
         ],
         navigatorKey: ApiClient.navigatorKey,
+        builder: (c, child) => MediaQuery(data: MediaQuery.of(c).copyWith(textScaler: TextScaler.linear(_scale)), child: child!),
         home: home,
       ),
     );
@@ -79,9 +84,17 @@ Future<void> _settle(WidgetTester t, {Finder? until}) async {
   await t.pump(const Duration(milliseconds: 400));
 }
 
+/// Scrolls the form until the field exists (lazy lists on a narrow phone), then types.
+Future<void> _enter(WidgetTester t, String label, String text) async {
+  final f = find.widgetWithText(TextField, label);
+  await t.scrollUntilVisible(f, 250, scrollable: find.byType(Scrollable).first);
+  await t.pumpAndSettle();
+  await t.enterText(f, text);
+}
+
 Future<void> _shot(WidgetTester t, String name) async {
   if (_shots == null) return;
-  await expectLater(find.byType(MaterialApp), matchesGoldenFile(Uri.file('$_shots/$name.png')));
+  await expectLater(find.byType(MaterialApp), matchesGoldenFile(Uri.file('$_shots/$name${_w == 360 && _scale == 1 ? '' : '-w${_w.toInt()}'}.png')));
 }
 
 void main() {
@@ -93,7 +106,7 @@ void main() {
   });
 
   testWidgets('tt nhận lịch → kd duyệt + chốt → sx tiếp nhận (local)', (t) async {
-    t.view.physicalSize = const Size(720, 1560);
+    t.view.physicalSize = Size(_w * 2, 1560);
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
     final customer = 'KH thử app ${DateTime.now().millisecondsSinceEpoch % 100000}';
@@ -113,14 +126,14 @@ void main() {
     await _settle(t, until: find.text('Khách mới'));
     await t.tap(find.text('Khách mới'));
     await t.pump();
-    await t.enterText(find.widgetWithText(TextField, 'Tên khách'), customer);
-    await t.enterText(find.widgetWithText(TextField, 'SĐT'), '09${DateTime.now().millisecondsSinceEpoch % 100000000}');
-    await t.enterText(find.widgetWithText(TextField, 'Tên công trình'), 'Nhà ở Đồng Hới');
-    await t.enterText(find.widgetWithText(TextField, 'Mác'), 'M300');
-    await t.enterText(find.widgetWithText(TextField, 'KL dự kiến (m³)'), '24');
+    await _enter(t, 'Tên khách', customer);
+    await _enter(t, 'SĐT', '09${DateTime.now().millisecondsSinceEpoch % 100000000}');
+    await _enter(t, 'Tên công trình', 'Nhà ở Đồng Hới');
+    await _enter(t, 'Mác', 'M300');
+    await _enter(t, 'KL dự kiến (m³)', '24');
     // giờ đề xuất 07:00
     await t.pumpAndSettle();
-    await t.ensureVisible(find.text('Chọn giờ'));
+    await t.scrollUntilVisible(find.text('Chọn giờ'), -250, scrollable: find.byType(Scrollable).first);
     await t.pumpAndSettle();
     await t.tap(find.text('Chọn giờ'));
     await t.pumpAndSettle();
@@ -185,6 +198,8 @@ void main() {
     await _settle(t, until: find.text(customer));
     expect(find.text(customer), findsOneWidget);
     await _shot(t, '08-sx-lich-san-xuat');
+    await t.scrollUntilVisible(find.text(customer), 300, scrollable: find.byType(Scrollable).first);
+    await t.pumpAndSettle();
     final card = find.ancestor(of: find.text(customer), matching: find.byType(InkWell)).first;
     await t.tap(find.descendant(of: card, matching: find.widgetWithText(FilledButton, 'Tiếp nhận')));
     await _settle(t);
@@ -194,4 +209,97 @@ void main() {
     expect(acked, isNotNull);
     debugPrint('E2E order $id acked at $acked');
   }, skip: skip != null);
+
+  testWidgets('khách đăng ký trên app → KD duyệt → khách đặt đơn (local)', (t) async {
+    t.view.physicalSize = Size(_w * 2, 1560);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    final phone = '09${DateTime.now().millisecondsSinceEpoch % 100000000}'.padRight(10, '7').substring(0, 10);
+    SharedPreferences.setMockInitialValues({});
+    ApiClient.dio = Dio(BaseOptions(baseUrl: _api!, headers: {'Content-Type': 'application/json'}))
+      ..interceptors.add(InterceptorsWrapper(onRequest: (o, h) async {
+        final p = await SharedPreferences.getInstance();
+        final tok = p.getString('access_token');
+        if (tok != null) o.headers['Authorization'] = 'Bearer $tok';
+        h.next(o);
+      }));
+
+    // ── khách đăng ký ──
+    await t.pumpWidget(_app(PortalRegisterPage(phone: phone)));
+    await t.pumpAndSettle();
+    await _enter(t, 'Họ tên', 'Chị Hoa thử app');
+    await _enter(t, 'Địa chỉ', 'Bảo Ninh, Đồng Hới');
+    await _enter(t, 'Mật khẩu', 'Hoa@1234');
+    await _enter(t, 'Nhập lại mật khẩu', 'Hoa@1234');
+    await t.pumpAndSettle();
+    await _shot(t, '20-khach-dang-ky');
+    await t.tap(find.widgetWithText(FilledButton, 'Đăng ký'));
+    await _settle(t, until: find.text('Tài khoản đang chờ duyệt'));
+    expect(find.text('Tài khoản đang chờ duyệt'), findsOneWidget);
+    await _shot(t, '21-khach-cho-duyet');
+    final customerToken = (await t.runAsync(() => SharedPreferences.getInstance()))!.getString('access_token');
+    await t.pumpWidget(const SizedBox());
+
+    // ── KD duyệt trên app ──
+    await t.runAsync(() => _login('kd.test'));
+    final kd = (await t.runAsync(() => SalesPerms.load()))!;
+    expect(kd.approveAccount, isTrue);
+    await t.pumpWidget(_app(SalesHomePage(perms: kd)));
+    await _settle(t, until: find.text('Khách hàng'));
+    await t.tap(find.text('Khách hàng').first);
+    await _settle(t, until: find.textContaining('Tài khoản app'));
+    await t.tap(find.textContaining('Tài khoản app').first);
+    await _settle(t, until: find.text('Chị Hoa thử app'));
+    await _shot(t, '22-kd-tai-khoan-app');
+    final card = find.ancestor(of: find.text('Chị Hoa thử app'), matching: find.byType(Column)).first;
+    await t.tap(find.descendant(of: card, matching: find.widgetWithText(FilledButton, 'Duyệt')));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(FilledButton, 'Duyệt').last);
+    await _settle(t);
+    await t.pumpWidget(const SizedBox());
+
+    // ── khách đặt đơn ──
+    SharedPreferences.setMockInitialValues({'access_token': customerToken!, 'user_role': 'customer'});
+    await t.pumpWidget(_app(const PortalOrderFormPage()));
+    await _settle(t, until: find.text('Gửi đơn'));
+    await _enter(t, 'Tên công trình', 'Nhà chị Hoa');
+    await _enter(t, 'Địa chỉ đổ', 'Bảo Ninh');
+    await t.scrollUntilVisible(find.widgetWithText(ChoiceChip, 'M250'), 300, scrollable: find.byType(Scrollable).first);
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(ChoiceChip, 'M250'));
+    await t.pump();
+    await t.scrollUntilVisible(find.widgetWithText(TextField, 'Khối lượng dự kiến (m³)'), 300, scrollable: find.byType(Scrollable).first);
+    await _enter(t, 'Khối lượng dự kiến (m³)', '9');
+    await t.pumpAndSettle();
+    await _shot(t, '23-khach-dat-don');
+    await t.tap(find.widgetWithText(FilledButton, 'Gửi đơn'));
+    await _settle(t, until: find.textContaining('Đã gửi đơn'));
+    expect(find.textContaining('Đã gửi đơn'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+
+    // ── khách xem trang chính và chi tiết ──
+    await t.pumpWidget(_app(const PortalHomePage()));
+    await _settle(t, until: find.text('Đang đặt'));
+    await _settle(t, until: find.textContaining('Nhà chị Hoa'));
+    expect(find.textContaining('Nhà chị Hoa'), findsOneWidget);
+    await _shot(t, '24-khach-trang-chinh');
+    await t.tap(find.textContaining('Nhà chị Hoa'));
+    await _settle(t, until: find.text('Báo khối lượng'));
+    expect(find.text('Huỷ đơn'), findsOneWidget);
+    await _shot(t, '25-khach-chi-tiet');
+    await t.pumpWidget(const SizedBox());
+
+    // ── KD xem báo cáo ──
+    await t.runAsync(() => _login('kd.test'));
+    await t.pumpWidget(_app(SalesHomePage(perms: kd)));
+    await _settle(t, until: find.text('Báo cáo'));
+    await t.ensureVisible(find.text('Báo cáo').first);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Báo cáo').first);
+    await _settle(t, until: find.text('Đơn đã chốt'));
+    expect(find.text('Đơn đã chốt'), findsOneWidget);
+    await _shot(t, '26-kd-bao-cao');
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 5)); // idle HTTP keep-alive timers of the fake zone
+  }, skip: _api == null);
 }

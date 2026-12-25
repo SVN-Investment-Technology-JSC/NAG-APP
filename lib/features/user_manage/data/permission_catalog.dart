@@ -36,6 +36,7 @@ const Set<String> kPermissionParentKeys = {
   '/sales/schedule',
   '/sales/production',
   '/sales/customers',
+  '/sales/report',
   'fleet-monitoring-group',
   '/fleet-monitoring/overview',
   '/fleet-monitoring/fuel',
@@ -149,8 +150,10 @@ List<PermissionNode> buildPermissionTree() => [
               '/sales/customers__create',
               '/sales/customers__update',
               '/sales/customers__delete',
+              '/sales/customers__approve_account',
             ],
           ),
+          PermissionNode(key: '/sales/report', title: 'Báo cáo sản lượng', actions: ['/sales/report__view']),
         ],
       ),
       PermissionNode(
@@ -358,6 +361,8 @@ const Map<String, String> kPermissionNames = {
   '/sales/customers__create': 'Thêm khách hàng, công trình',
   '/sales/customers__update': 'Sửa khách hàng, công trình',
   '/sales/customers__delete': 'Xoá khách hàng, công trình',
+  '/sales/customers__approve_account': 'Duyệt / khoá tài khoản khách tự đăng ký trên app',
+  '/sales/report__view': 'Xem báo cáo khối lượng chốt / trộn / giao',
 
   '/fleet-monitoring/overview__view': 'Xem tổng quan nhiên liệu & bê tông mọi xe',
   '/fleet-monitoring/fuel__view': 'Xem giám sát nhiên liệu',

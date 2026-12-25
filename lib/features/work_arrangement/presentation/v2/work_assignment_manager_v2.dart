@@ -10,6 +10,7 @@ import 'package:nguyenanh/features/work_arrangement/presentation/v2/mixer_assign
 import 'package:nguyenanh/features/work_arrangement/presentation/v2/pump_assignment_board_v2.dart';
 import 'package:nguyenanh/features/work_arrangement/presentation/v2/wa_widgets_v2.dart';
 import 'package:nguyenanh/l10n/app_localizations.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_extra.dart';
 
 /// v2 of `WorkAssignmentManager` ("Phân công" tab). Same constructor, state, API calls, save and
 /// "Chụp lịch" flow; only the widget tree is redesigned (and uses the v2 boards).
@@ -199,6 +200,9 @@ class _WorkAssignmentManagerV2State extends State<WorkAssignmentManagerV2> with 
               WaDateChip(label: isToday ? l10n.today : DateFormat('dd/MM').format(_selectedDate), onTap: _pickDate),
               SizedBox(width: 8.w),
               WaToolButton(icon: Icons.refresh_rounded, tooltip: 'Tải lại', onTap: _loadData),
+              SizedBox(width: 8.w),
+              // Kinh doanh: the day's concrete orders (pumps and mixer trips needed)
+              WaToolButton(icon: Icons.event_note_rounded, tooltip: 'Lịch đổ bê tông', onTap: () => showSalesDayPlan(context, _selectedDate)),
               SizedBox(width: 10.w),
               Expanded(
                 child: WaPillTabBar(
