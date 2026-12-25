@@ -757,4 +757,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get updateDownloading => 'Downloading the update in the background…';
+
+  @override
+  String get updateRequiredTitle => 'Update required';
+
+  @override
+  String get updateRequiredBody =>
+      'This version is no longer supported. Please update to keep using the app.';
 }

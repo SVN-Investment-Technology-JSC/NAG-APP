@@ -283,5 +283,7 @@
   "updateLater": "Để sau",
   "updateDownloaded": "Đã tải xong bản cập nhật. Cài đặt ngay?",
   "updateInstall": "Cài đặt",
-  "updateDownloading": "Đang tải bản cập nhật ở chế độ nền…"
+  "updateDownloading": "Đang tải bản cập nhật ở chế độ nền…",
+  "updateRequiredTitle": "Cần cập nhật ứng dụng",
+  "updateRequiredBody": "Phiên bản đang dùng đã cũ. Hãy cập nhật để tiếp tục sử dụng."
 }

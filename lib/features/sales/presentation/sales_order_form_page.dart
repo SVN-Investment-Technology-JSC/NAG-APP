@@ -1,0 +1,562 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
+
+import 'package:nguyenanh/core/ui_v2/fx_tokens.dart';
+import 'package:nguyenanh/core/ui_v2/fx_ui.dart';
+import 'package:nguyenanh/features/sales/data/sales_models.dart';
+import 'package:nguyenanh/features/sales/data/sales_service.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_actions.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_ui.dart';
+
+/// "Nhận lịch đổ" (new order) and "Sửa đơn". Same rules as the web form:
+///  * the time can be typed only with "Đề xuất giờ" or "Duyệt giờ"; "Duyệt giờ luôn" needs "Duyệt giờ";
+///  * an approved order changes its time with the Duyệt / đổi giờ action, not here;
+///  * a confirmed order: volume, date, time and the rest, with a reason (production re-checks it).
+class SalesOrderFormPage extends StatefulWidget {
+  final SalesPerms perms;
+  final SalesOrder? order;
+  final DateTime? defaultDate;
+  const SalesOrderFormPage({super.key, required this.perms, this.order, this.defaultDate});
+
+  @override
+  State<SalesOrderFormPage> createState() => _SalesOrderFormPageState();
+}
+
+class _SalesOrderFormPageState extends State<SalesOrderFormPage> {
+  final _api = SalesService.instance;
+  SalesMeta? _meta;
+  bool _saving = false;
+  String? _error;
+
+  // customer / site
+  CustomerOption? _customer;
+  bool _newCustomer = false;
+  final _ncName = TextEditingController();
+  final _ncPhone = TextEditingController();
+  String _ncType = 'business';
+  int? _siteId;
+  bool _newSite = false;
+  final _nsName = TextEditingController();
+  final _nsAddress = TextEditingController();
+
+  // schedule
+  late DateTime _date;
+  String? _time;
+  bool _approveNow = false;
+
+  // concrete
+  final _grade = TextEditingController();
+  final _slump = TextEditingController();
+  final _item = TextEditingController();
+  final _est = TextEditingController();
+  final _confirmed = TextEditingController();
+  String _pump = 'none';
+  final _pumpLen = TextEditingController();
+  int? _stationId;
+  String _channel = 'phone';
+  int? _salesUserId;
+  int? _marketUserId;
+  final _note = TextEditingController();
+  final _reason = TextEditingController();
+
+  SalesOrder? get _o => widget.order;
+  bool get _editing => _o != null;
+  bool get _approved => _o?.status == 'approved';
+  bool get _afterConfirm => ['confirmed', 'in_progress'].contains(_o?.status);
+  SalesPerms get p => widget.perms;
+  bool get _timeLocked => _editing && (_approved || (!_afterConfirm && !p.propose && !p.approve));
+  bool get _canPickTime => _editing ? !_timeLocked : (p.propose || p.approve);
+  bool get _canCreateCustomer => p.createCustomer;
+  bool get _canCreateSite => p.createCustomer || p.updateCustomer;
+
+  String _n(double? v) => v == null ? '' : fmtNum(v).replaceAll('.', '');
+
+  @override
+  void initState() {
+    super.initState();
+    final o = _o;
+    if (o != null) {
+      _date = parseYmd(o.pourDate);
+      _time = _afterConfirm ? (o.approvedTime ?? o.proposedTime) : (o.status == 'approved' ? o.approvedTime : o.proposedTime);
+      _customer = CustomerOption(o.customerId, o.customerType, o.customerName, o.customerPhone, const []);
+      _siteId = o.siteId;
+      _grade.text = o.grade;
+      _slump.text = o.slump ?? '';
+      _item.text = o.pourItem ?? '';
+      _est.text = _n(o.estVolume);
+      _confirmed.text = _n(o.confirmedVolume);
+      _pump = o.pumpType;
+      _pumpLen.text = _n(o.pumpLengthM);
+      _stationId = o.stationId;
+      _channel = o.channel;
+      _salesUserId = o.salesUserId;
+      _marketUserId = o.marketUserId;
+      _note.text = o.note ?? '';
+      // sites of the current customer
+      _api.customerOptions(ids: [o.customerId]).then((l) {
+        if (mounted && l.isNotEmpty) setState(() => _customer = l.first);
+      }).catchError((_) {});
+    } else {
+      final now = DateTime.now();
+      _date = widget.defaultDate ?? DateTime(now.year, now.month, now.day).add(const Duration(days: 1));
+    }
+    _api.meta().then((m) {
+      if (mounted) setState(() => _meta = m);
+    }).catchError((e) {
+      if (mounted) setState(() => _error = SalesService.errorText(e));
+    });
+  }
+
+  Future<void> _pickCustomer() async {
+    final c = await showModalBottomSheet<CustomerOption>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => const _CustomerPicker(),
+    );
+    if (c != null) {
+      setState(() {
+        _customer = c;
+        _newCustomer = false;
+        _siteId = c.sites.length == 1 ? c.sites.first.id : null;
+        _newSite = false;
+      });
+    }
+  }
+
+  String? _validate() {
+    if (!_editing && !_newCustomer && _customer == null) return 'Chọn khách hàng';
+    if (_newCustomer && _ncName.text.trim().isEmpty) return 'Nhập tên khách mới';
+    if (_newSite && !_newCustomer && _nsName.text.trim().isEmpty) return 'Nhập tên công trình mới';
+    if (_grade.text.trim().isEmpty) return 'Nhập mác bê tông';
+    if (_afterConfirm) {
+      if (_time == null) return 'Chọn giờ đổ';
+      final v = parseVolume(_confirmed.text);
+      if (v == null || v < 0.5) return 'Nhập khối lượng chốt';
+      if (_reason.text.trim().isEmpty) return 'Đơn đã chốt: nhập lý do sửa';
+    }
+    if (_approveNow && _time == null) return 'Chọn giờ để duyệt luôn';
+    return null;
+  }
+
+  Future<void> _save() async {
+    final err = _validate();
+    if (err != null) {
+      setState(() => _error = err);
+      return;
+    }
+    final body = <String, dynamic>{
+      'concrete_grade': _grade.text.trim(),
+      'slump': _slump.text.trim().isEmpty ? null : _slump.text.trim(),
+      'pour_item': _item.text.trim().isEmpty ? null : _item.text.trim(),
+      'est_volume': parseVolume(_est.text),
+      'pump_type': _pump,
+      'pump_length_m': _pump == 'none' ? null : parseVolume(_pumpLen.text),
+      'station_id': _stationId,
+      'channel': _channel,
+      'sales_user_id': _salesUserId,
+      'market_user_id': _marketUserId,
+      'note': _note.text.trim().isEmpty ? null : _note.text.trim(),
+    };
+    if (_newCustomer) {
+      body['new_customer'] = {
+        'customer_name': _ncName.text.trim(),
+        'phone': _ncPhone.text.trim().isEmpty ? null : _ncPhone.text.trim(),
+        'customer_type': _ncType,
+      };
+    } else {
+      body['customer_id'] = _customer?.id;
+    }
+    if (_newSite || _newCustomer) {
+      if (_nsName.text.trim().isNotEmpty) {
+        body['new_site'] = {
+          'site_name': _nsName.text.trim(),
+          'address': _nsAddress.text.trim().isEmpty ? null : _nsAddress.text.trim(),
+        };
+      }
+    } else {
+      body['site_id'] = _siteId;
+    }
+    final day = ymd(_date);
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      SalesOrder saved;
+      if (!_editing) {
+        saved = await _api.createOrder({
+          ...body,
+          'pour_date': day,
+          'proposed_time': (p.propose || p.approve) ? _time : null,
+          'approve_now': _approveNow,
+        });
+        if (mounted) showSalesSnack(context, 'Đã nhận lịch ${saved.code}');
+      } else {
+        final patch = {...body, 'version': _o!.version};
+        if (_afterConfirm) {
+          patch['pour_date'] = day;
+          patch['approved_time'] = _time;
+          patch['confirmed_volume'] = parseVolume(_confirmed.text);
+          patch['reason'] = _reason.text.trim();
+          patch.remove('customer_id');
+        } else if (!_approved && (p.propose || p.approve)) {
+          patch['pour_date'] = day;
+          patch['proposed_time'] = _time;
+        }
+        saved = await _api.updateOrder(_o!.id, patch);
+        if (mounted) showSalesSnack(context, 'Đã lưu');
+      }
+      if (mounted) Navigator.of(context).pop(saved);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = SalesService.errorText(e);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = FxTokens.of(context);
+    final meta = _meta;
+    return Scaffold(
+      backgroundColor: t.bg,
+      appBar: AppBar(
+        backgroundColor: t.bg,
+        surfaceTintColor: Colors.transparent,
+        title: Text(_editing ? 'Sửa đơn ${_o!.code}' : 'Nhận lịch đổ', style: t.h2),
+      ),
+      body: meta == null
+          ? (_error != null ? FxEmpty(icon: Icons.error_outline_rounded, title: _error!) : const FxLoadingView())
+          : ListView(
+              padding: EdgeInsets.fromLTRB(14.w, 4.h, 14.w, 24.h),
+              children: [
+                _section(t, 'Khách hàng', _customerFields(t)),
+                _section(t, 'Lịch đổ', _scheduleFields(t)),
+                _section(t, 'Bê tông', _concreteFields(t, meta)),
+                _section(t, 'Phụ trách', _peopleFields(meta)),
+                if (_afterConfirm)
+                  _section(t, 'Lý do sửa', [
+                    const FxBanner(text: 'Đơn đã chốt: sản xuất sẽ phải tiếp nhận lại.', tone: FxTokens.amber),
+                    salesTextField(_reason, 'Lý do (bắt buộc)', maxLines: 3),
+                  ]),
+                if (_error != null)
+                  Padding(
+                    padding: EdgeInsets.only(bottom: 10.h),
+                    child: Text(_error!, style: TextStyle(color: FxTokens.red, fontSize: 13.sp)),
+                  ),
+              ],
+            ),
+      bottomNavigationBar: meta == null
+          ? null
+          : SafeArea(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(14.w, 8.h, 14.w, 10.h),
+                child: FilledButton(
+                  onPressed: _saving ? null : _save,
+                  child: _saving
+                      ? SizedBox(width: 18.w, height: 18.w, child: const CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : Text(_editing ? 'Lưu' : 'Nhận lịch'),
+                ),
+              ),
+            ),
+    );
+  }
+
+  Widget _section(FxTokens t, String title, List<Widget> children) => FxCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [Text(title, style: t.h3), SizedBox(height: 10.h), ...children],
+        ),
+      );
+
+  List<Widget> _customerFields(FxTokens t) {
+    final sites = _customer?.sites.where((s) => s.isActive || s.id == _siteId).toList() ?? const <SalesSite>[];
+    return [
+      if (!_newCustomer)
+        SalesPickField(
+          label: 'Khách hàng',
+          value: _customer == null ? 'Chọn khách hàng' : '${_customer!.name}${_customer!.phone != null ? ' · ${_customer!.phone}' : ''}',
+          icon: Icons.search_rounded,
+          onTap: _editing && _afterConfirm ? () {} : _pickCustomer,
+        ),
+      if (!_editing && _canCreateCustomer)
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          title: const Text('Khách mới'),
+          value: _newCustomer,
+          onChanged: (v) => setState(() {
+            _newCustomer = v;
+            if (v) _newSite = true;
+          }),
+        ),
+      if (_newCustomer) ...[
+        salesTextField(_ncName, 'Tên khách'),
+        salesTextField(_ncPhone, 'SĐT', keyboard: TextInputType.phone),
+        Padding(
+          padding: EdgeInsets.only(bottom: 10.h),
+          child: SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'business', label: Text('Doanh nghiệp')),
+              ButtonSegment(value: 'individual', label: Text('Cá nhân')),
+            ],
+            selected: {_ncType},
+            onSelectionChanged: (s) => setState(() => _ncType = s.first),
+          ),
+        ),
+      ],
+      if (!_newCustomer && !_newSite && _customer != null)
+        Padding(
+          padding: EdgeInsets.only(bottom: 10.h),
+          child: DropdownButtonFormField<int?>(
+            initialValue: sites.any((s) => s.id == _siteId) ? _siteId : null,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Công trình', border: OutlineInputBorder(), isDense: true),
+            items: [
+              const DropdownMenuItem<int?>(value: null, child: Text('Chưa chọn')),
+              ...sites.map((s) => DropdownMenuItem<int?>(
+                  value: s.id, child: Text('${s.name}${s.address != null ? ' · ${s.address}' : ''}', overflow: TextOverflow.ellipsis))),
+            ],
+            onChanged: (v) => setState(() => _siteId = v),
+          ),
+        ),
+      if (!_newCustomer && _customer != null && _canCreateSite && !_afterConfirm)
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          title: const Text('Công trình mới'),
+          value: _newSite,
+          onChanged: (v) => setState(() => _newSite = v),
+        ),
+      if (_newSite || _newCustomer) ...[
+        salesTextField(_nsName, 'Tên công trình'),
+        salesTextField(_nsAddress, 'Địa chỉ'),
+      ],
+    ];
+  }
+
+  List<Widget> _scheduleFields(FxTokens t) => [
+        SalesPickField(
+          label: 'Ngày đổ',
+          value: dayLabel(ymd(_date)),
+          icon: Icons.event_rounded,
+          onTap: _editing && _timeLocked
+              ? () {}
+              : () async {
+                  final d = await pickSalesDate(context, _date, allowPast: _afterConfirm);
+                  if (d != null) setState(() => _date = d);
+                },
+        ),
+        SalesPickField(
+          label: _afterConfirm ? 'Giờ đổ' : 'Giờ đề xuất',
+          value: _time ?? (_canPickTime ? 'Chọn giờ' : '—'),
+          icon: Icons.schedule_rounded,
+          onTap: !_canPickTime
+              ? () {}
+              : () async {
+                  final tm = await pickSalesTime(context, _time);
+                  if (tm != null) {
+                    setState(() => _time = '${tm.hour.toString().padLeft(2, '0')}:${tm.minute.toString().padLeft(2, '0')}');
+                  }
+                },
+        ),
+        if (_time != null && _canPickTime && !_afterConfirm)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(onPressed: () => setState(() => _time = null), child: const Text('Bỏ giờ')),
+          ),
+        if (!_editing && p.approve)
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: const Text('Duyệt giờ luôn'),
+            value: _approveNow,
+            onChanged: _time == null ? null : (v) => setState(() => _approveNow = v ?? false),
+          ),
+        if (_editing && _approved) Text('Đổi giờ: dùng nút Đổi giờ', style: t.small),
+      ];
+
+  Widget _suggest(TextEditingController c, String label, List<String> options) => Padding(
+        padding: EdgeInsets.only(bottom: 10.h),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(controller: c, decoration: InputDecoration(labelText: label, border: const OutlineInputBorder(), isDense: true)),
+            if (options.isNotEmpty)
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: EdgeInsets.only(top: 6.h),
+                child: Row(
+                  children: options
+                      .map((o) => Padding(
+                            padding: EdgeInsets.only(right: 6.w),
+                            child: ActionChip(
+                              label: Text(o),
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => setState(() => c.text = o),
+                            ),
+                          ))
+                      .toList(),
+                ),
+              ),
+          ],
+        ),
+      );
+
+  List<Widget> _concreteFields(FxTokens t, SalesMeta meta) {
+    final s = meta.settings;
+    return [
+      _suggest(_grade, 'Mác', s.grades),
+      _suggest(_slump, 'Độ sụt', s.slumps),
+      _suggest(_item, 'Hạng mục', s.pourItems),
+      if (_afterConfirm)
+        salesTextField(_confirmed, 'KL chốt (m³)', keyboard: const TextInputType.numberWithOptions(decimal: true))
+      else
+        salesTextField(_est, 'KL dự kiến (m³)', keyboard: const TextInputType.numberWithOptions(decimal: true)),
+      Padding(
+        padding: EdgeInsets.only(bottom: 10.h),
+        child: SegmentedButton<String>(
+          segments: kPumpLabel.entries.map((e) => ButtonSegment(value: e.key, label: Text(e.value))).toList(),
+          selected: {_pump},
+          onSelectionChanged: (v) => setState(() => _pump = v.first),
+        ),
+      ),
+      if (_pump != 'none') salesTextField(_pumpLen, 'Chiều dài bơm (m)', keyboard: TextInputType.number),
+      Padding(
+        padding: EdgeInsets.only(bottom: 10.h),
+        child: DropdownButtonFormField<int?>(
+          initialValue: _stationId,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Trạm trộn', border: OutlineInputBorder(), isDense: true),
+          items: [
+            const DropdownMenuItem<int?>(value: null, child: Text('Chưa chọn')),
+            ...meta.stations.map((st) => DropdownMenuItem<int?>(value: st.id, child: Text(st.name))),
+          ],
+          onChanged: (v) => setState(() => _stationId = v),
+        ),
+      ),
+      salesTextField(_note, 'Ghi chú', maxLines: 3),
+    ];
+  }
+
+  List<Widget> _peopleFields(SalesMeta meta) {
+    DropdownButtonFormField<int?> user(String label, int? value, ValueChanged<int?> onChanged) => DropdownButtonFormField<int?>(
+          initialValue: meta.users.any((u) => u.id == value) ? value : null,
+          isExpanded: true,
+          decoration: InputDecoration(labelText: label, border: const OutlineInputBorder(), isDense: true),
+          items: [
+            const DropdownMenuItem<int?>(value: null, child: Text('Chưa chọn')),
+            ...meta.users.map((u) => DropdownMenuItem<int?>(value: u.id, child: Text(u.name))),
+          ],
+          onChanged: onChanged,
+        );
+    return [
+      Padding(
+        padding: EdgeInsets.only(bottom: 10.h),
+        child: DropdownButtonFormField<String>(
+          initialValue: _channel,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Kênh nhận', border: OutlineInputBorder(), isDense: true),
+          items: kChannelLabel.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
+          onChanged: (v) => setState(() => _channel = v ?? 'phone'),
+        ),
+      ),
+      Padding(padding: EdgeInsets.only(bottom: 10.h), child: user('NV kinh doanh', _salesUserId, (v) => setState(() => _salesUserId = v))),
+      user('NV thị trường', _marketUserId, (v) => setState(() => _marketUserId = v)),
+    ];
+  }
+}
+
+/// Search customers by name / phone / tax code / site (bottom sheet).
+class _CustomerPicker extends StatefulWidget {
+  const _CustomerPicker();
+  @override
+  State<_CustomerPicker> createState() => _CustomerPickerState();
+}
+
+class _CustomerPickerState extends State<_CustomerPicker> {
+  final _q = TextEditingController();
+  Timer? _debounce;
+  List<CustomerOption> _items = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _search('');
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _search(String q) async {
+    setState(() => _loading = true);
+    try {
+      final r = await SalesService.instance.customerOptions(q: q);
+      if (mounted) setState(() => _items = r);
+    } catch (_) {
+      if (mounted) setState(() => _items = []);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = FxTokens.of(context);
+    return SizedBox(
+      height: MediaQuery.of(context).size.height * 0.8,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(14.w, 0, 14.w, MediaQuery.of(context).viewInsets.bottom),
+        child: Column(
+          children: [
+            FxSearchField(
+              hint: 'Tên, SĐT, MST, công trình',
+              controller: _q,
+              onChanged: (v) {
+                _debounce?.cancel();
+                _debounce = Timer(const Duration(milliseconds: 350), () => _search(v));
+              },
+            ),
+            SizedBox(height: 8.h),
+            Expanded(
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _items.isEmpty
+                      ? const FxEmpty(title: 'Không có khách phù hợp')
+                      : ListView.separated(
+                          itemCount: _items.length,
+                          separatorBuilder: (_, _) => Divider(height: 1, color: t.divider),
+                          itemBuilder: (_, i) {
+                            final c = _items[i];
+                            return ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(c.name, style: t.body.copyWith(fontWeight: FontWeight.w600)),
+                              subtitle: Text(
+                                [c.type == 'individual' ? 'Cá nhân' : 'Doanh nghiệp', c.phone, '${c.sites.length} công trình']
+                                    .whereType<String>()
+                                    .join(' · '),
+                                style: t.small,
+                              ),
+                              onTap: () => Navigator.of(context).pop(c),
+                            );
+                          },
+                        ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -759,4 +759,11 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get updateDownloading => 'Đang tải bản cập nhật ở chế độ nền…';
+
+  @override
+  String get updateRequiredTitle => 'Cần cập nhật ứng dụng';
+
+  @override
+  String get updateRequiredBody =>
+      'Phiên bản đang dùng đã cũ. Hãy cập nhật để tiếp tục sử dụng.';
 }

@@ -6,10 +6,11 @@ import 'package:nguyenanh/core/update/app_update_watcher.dart';
 import 'package:nguyenanh/l10n/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-AppUpdateService _ios({required String store, String current = '2.3.0', Map<String, dynamic>? raw, List<String>? urls}) => AppUpdateService(
+AppUpdateService _ios({required String store, String current = '2.3.0', Map<String, dynamic>? raw, List<String>? urls, Map<String, dynamic>? policy}) => AppUpdateService(
       isIos: true,
       isAndroid: false,
       currentVersion: () async => current,
+      fetchPolicy: () async => policy,
       fetchJson: (url) async {
         urls?.add(url);
         return raw ??
@@ -74,6 +75,63 @@ void main() {
     });
   });
 
+  group('policy set on the web (Danh mục → Phiên bản app)', () {
+    Map<String, dynamic> pol({String? latest, String? min, String? url, String? note}) => {
+          'statusCode': 200,
+          'data': {
+            'ios': {'latest_version': latest, 'min_version': min, 'url': url},
+            'android': {'latest_version': null, 'min_version': null, 'url': null},
+            'note': note,
+          },
+        };
+
+    test('older than the minimum: forced, cannot be snoozed, uses the web link', () async {
+      final s = _ios(store: '2.3.0', current: '2.2.0', policy: pol(latest: '2.4.0', min: '2.3.0', url: 'https://example.com/app', note: 'Thêm Kinh doanh'));
+      final o = (await s.check())!;
+      expect(o.kind, UpdateKind.forced);
+      expect(o.mandatory, isTrue);
+      expect(o.version, '2.4.0');
+      expect(o.storeUrl, 'https://example.com/app');
+      expect(o.note, 'Thêm Kinh doanh');
+      await s.snooze(o);
+      expect((await s.check())?.kind, UpdateKind.forced); // "later" does not exist for a forced update
+    });
+
+    test('forced without a web link falls back to the store page', () async {
+      final o = (await _ios(store: '2.3.0', current: '2.2.0', policy: pol(min: '2.3.0')).check())!;
+      expect(o.kind, UpdateKind.forced);
+      expect(o.storeUrl, 'https://apps.apple.com/vn/app/id123');
+    });
+
+    test('at or above the minimum: the normal store offer', () async {
+      final o = (await _ios(store: '2.4.0', current: '2.3.0', policy: pol(latest: '2.4.0', min: '2.3.0')).check())!;
+      expect(o.kind, UpdateKind.store);
+    });
+
+    test('no store answer but a newer version with a link on the web (APK): soft offer of the link', () async {
+      final o = (await _ios(store: '', raw: {'results': []}, current: '2.3.0', policy: pol(latest: '2.4.0', url: 'https://example.com/app.apk')).check())!;
+      expect(o.kind, UpdateKind.link);
+      expect(o.mandatory, isFalse);
+      expect(o.storeUrl, 'https://example.com/app.apk');
+      expect(await _ios(store: '', raw: {'results': []}, current: '2.4.0', policy: pol(latest: '2.4.0', url: 'https://x.y')).check(), isNull);
+    });
+
+    test('policy endpoint down: store check still works', () async {
+      final s = AppUpdateService(
+        isIos: true,
+        isAndroid: false,
+        currentVersion: () async => '2.3.0',
+        fetchPolicy: () async => throw Exception('offline'),
+        fetchJson: (_) async => {
+          'results': [
+            {'version': '2.4.0', 'trackViewUrl': 'https://apps.apple.com/vn/app/id123'}
+          ]
+        },
+      );
+      expect((await s.check())?.kind, UpdateKind.store);
+    });
+  });
+
   test('other platforms (web, desktop) never offer anything', () async {
     final s = AppUpdateService(isIos: false, isAndroid: false, currentVersion: () async => '1.0.0', fetchJson: (_) async => throw StateError('must not be called'));
     expect(await s.check(), isNull);
@@ -106,6 +164,18 @@ void main() {
           expect(find.text('Để sau'), findsOneWidget);
         });
       }
+    }
+
+    for (final w in [320.0, 412.0]) {
+      testWidgets('forced dialog fits at ${w.toInt()} px, only "Cập nhật"', (t) async {
+        await pump(t, w, 1.8, const Locale('vi'),
+            const AppUpdateOffer(UpdateKind.forced, version: '2.4.0', storeUrl: 'https://x.y', note: 'Thêm module Kinh doanh'));
+        expect(t.takeException(), isNull);
+        expect(find.text('Cần cập nhật ứng dụng'), findsOneWidget);
+        expect(find.text('Thêm module Kinh doanh'), findsOneWidget);
+        expect(find.text('Cập nhật'), findsOneWidget);
+        expect(find.text('Để sau'), findsNothing);
+      });
     }
 
     testWidgets('English, and the Android text without a version number', (t) async {

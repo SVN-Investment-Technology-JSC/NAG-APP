@@ -284,5 +284,7 @@
   "updateLater": "Later",
   "updateDownloaded": "The update is downloaded. Install it now?",
   "updateInstall": "Install",
-  "updateDownloading": "Downloading the update in the background…"
+  "updateDownloading": "Downloading the update in the background…",
+  "updateRequiredTitle": "Update required",
+  "updateRequiredBody": "This version is no longer supported. Please update to keep using the app."
 }

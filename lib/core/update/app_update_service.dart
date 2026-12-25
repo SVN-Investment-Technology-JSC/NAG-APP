@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:in_app_update/in_app_update.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:nguyenanh/core/network/app_endpoints.dart';
 
 /// How a newer version reaches the user.
 enum UpdateKind {
@@ -16,6 +17,12 @@ enum UpdateKind {
 
   /// iPhone: Apple does not let an app install itself; open the App Store page.
   store,
+
+  /// A link set on the web (Danh mục → Phiên bản app), e.g. an APK installed outside Google Play.
+  link,
+
+  /// The installed version is older than the minimum set on the web: the app is blocked until updated.
+  forced,
 }
 
 class AppUpdateOffer {
@@ -24,9 +31,29 @@ class AppUpdateOffer {
   /// Version name shown to the user (the App Store tells it; Google Play only tells a version code, so null on Android).
   final String? version;
   final String? storeUrl;
-  const AppUpdateOffer(this.kind, {this.version, this.storeUrl});
 
-  bool get mandatory => kind == UpdateKind.playImmediate;
+  /// "Có gì mới" written on the web.
+  final String? note;
+  const AppUpdateOffer(this.kind, {this.version, this.storeUrl, this.note});
+
+  bool get mandatory => kind == UpdateKind.playImmediate || kind == UpdateKind.forced;
+}
+
+/// Version policy of one platform, set on the web (GET /app-release).
+class AppReleasePolicy {
+  final String? latest;
+  final String? min;
+  final String? url;
+  final String? note;
+  const AppReleasePolicy({this.latest, this.min, this.url, this.note});
+
+  static AppReleasePolicy? fromJson(Map<String, dynamic>? body, {required bool ios}) {
+    final d = body?['data'] is Map ? Map<String, dynamic>.from(body!['data']) : body;
+    final p = d?[ios ? 'ios' : 'android'];
+    if (p is! Map) return null;
+    String? s(dynamic v) => v == null || v.toString().trim().isEmpty ? null : v.toString().trim();
+    return AppReleasePolicy(latest: s(p['latest_version']), min: s(p['min_version']), url: s(p['url']), note: s(d?['note']));
+  }
 }
 
 /// Compares "2.3.0" style versions segment by segment ("+26" build numbers and "-beta" suffixes are ignored).
@@ -46,18 +73,24 @@ int compareVersions(String a, String b) {
   return 0;
 }
 
-/// Finds out whether a newer app version is on the store. Nothing here talks to the company's own servers:
-/// Android asks Google Play, iPhone asks the public App Store lookup.
+/// Finds out whether a newer app version exists:
+///  1. the company's policy set on the web (GET /app-release): older than "bản tối thiểu" → blocked until updated;
+///  2. the store: Android asks Google Play, iPhone asks the public App Store lookup;
+///  3. no store answer but the web says a newer version exists with a link (APK outside Google Play) → offer that link.
 class AppUpdateService {
   AppUpdateService({
     Future<Map<String, dynamic>?> Function(String url)? fetchJson,
+    Future<Map<String, dynamic>?> Function()? fetchPolicy,
     Future<String> Function()? currentVersion,
     bool? isIos,
     bool? isAndroid,
   })  : _fetchJson = fetchJson ?? _dioFetch,
+        _fetchPolicy = fetchPolicy ?? (() async => _dioFetch('${AppEndpoints.apiBaseUrl}app-release')),
         _currentVersion = currentVersion ?? (() async => (await PackageInfo.fromPlatform()).version),
         _isIos = isIos ?? (!kIsWeb && Platform.isIOS),
         _isAndroid = isAndroid ?? (!kIsWeb && Platform.isAndroid);
+
+  static const androidStoreUrl = 'https://play.google.com/store/apps/details?id=com.nguyenanhdh.quangbinh';
 
   static final AppUpdateService instance = AppUpdateService();
 
@@ -67,6 +100,7 @@ class AppUpdateService {
   static const _snoozeForKey = 'app_update_snoozed_for';
 
   final Future<Map<String, dynamic>?> Function(String url) _fetchJson;
+  final Future<Map<String, dynamic>?> Function() _fetchPolicy;
   final Future<String> Function() _currentVersion;
   final bool _isIos;
   final bool _isAndroid;
@@ -80,15 +114,49 @@ class AppUpdateService {
 
   /// The newest version worth offering, or null (up to date, snoozed, not on the store, or the check failed: never throws).
   Future<AppUpdateOffer?> check() async {
+    if (!_isAndroid && !_isIos) return null;
+    AppReleasePolicy? policy;
     try {
-      final offer = _isAndroid ? await _checkPlay() : (_isIos ? await _checkAppStore() : null);
+      policy = AppReleasePolicy.fromJson(await _fetchPolicy(), ios: _isIos);
+    } catch (e) {
+      debugPrint('app release policy unavailable: $e');
+    }
+    try {
+      final current = await _currentVersion();
+      if (policy?.min != null && compareVersions(current, policy!.min!) < 0) {
+        return AppUpdateOffer(UpdateKind.forced,
+            version: policy.latest ?? policy.min, storeUrl: policy.url ?? await _storeUrl(), note: policy.note);
+      }
+      AppUpdateOffer? offer;
+      try {
+        offer = _isAndroid ? await _checkPlay() : await _checkAppStore();
+      } catch (e) {
+        debugPrint('store update check failed: $e'); // e.g. an APK installed outside Google Play
+      }
+      if (offer == null && policy?.latest != null && policy?.url != null && compareVersions(current, policy!.latest!) < 0) {
+        offer = AppUpdateOffer(UpdateKind.link, version: policy.latest, storeUrl: policy.url, note: policy.note);
+      }
       if (offer == null) return null;
+      if (policy?.note != null && offer.note == null) {
+        offer = AppUpdateOffer(offer.kind, version: offer.version, storeUrl: offer.storeUrl, note: policy!.note);
+      }
       if (!offer.mandatory && await _snoozed(offer)) return null;
       return offer;
     } catch (e) {
       debugPrint('app update check failed: $e');
       return null;
     }
+  }
+
+  /// The store page of this app (for a forced update without a link on the web).
+  Future<String?> _storeUrl() async {
+    if (_isAndroid) return androidStoreUrl;
+    try {
+      final j = await _fetchJson('https://itunes.apple.com/lookup?bundleId=$iosBundleId&country=vn');
+      final r = j?['results'];
+      if (r is List && r.isNotEmpty && r.first is Map) return (r.first as Map)['trackViewUrl']?.toString();
+    } catch (_) {}
+    return null;
   }
 
   Future<AppUpdateOffer?> _checkPlay() async {

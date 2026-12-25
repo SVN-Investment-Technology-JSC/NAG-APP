@@ -26,6 +26,9 @@ import 'package:nguyenanh/features/vtracking/data/models/vtracking_vehicle.dart'
 import 'package:nguyenanh/features/vtracking/data/services/vtracking_service.dart';
 import 'package:nguyenanh/l10n/app_localizations.dart';
 import 'package:nguyenanh/features/chatbot/presentation/v2/widgets/chatbot_bubble_v2.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_home_page.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_order_detail_page.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_ui.dart';
 
 /// Global key to open the main shell's side drawer from any page.
 final GlobalKey<ScaffoldState> mainShellScaffoldKey =
@@ -66,6 +69,8 @@ class _MainShellState extends State<MainShell> {
   bool _canViewReports = false;
   bool _canAIAssistant = false;
   bool _canViewTripsTab = false;
+  SalesPerms _salesPerms = const SalesPerms();
+  bool _salesVisited = false; // the sales tab loads (and polls) only once opened
 
   @override
   void initState() {
@@ -97,24 +102,32 @@ class _MainShellState extends State<MainShell> {
               myPerms.contains('/dashboard__view_trips') ||
               myPerms.contains('/dashboard__view_lot_order') ||
               myPerms.contains('/dashboard__view_lot_order_limit_3');
+          _salesPerms = SalesPerms.fromList(_userRole, myPerms);
         });
         debugPrint('[MainShell] _canViewTripsTab = $_canViewTripsTab');
-        _setupFleetPush(FleetPermissions.fromList(_userRole, myPerms));
+        _setupFleetPush(FleetPermissions.fromList(_userRole, myPerms), _salesPerms);
       }
     } catch (e, stack) {
       debugPrint('[MainShell] Failed to load permissions: $e\n$stack');
     }
   }
 
-  /// Fleet-monitoring push: register this phone only for users with a fleet permission, open tapped alerts.
-  void _setupFleetPush(FleetPermissions fleetPerms) {
+  /// Push: register this phone for users with a fleet or a sales permission, open tapped notifications.
+  void _setupFleetPush(FleetPermissions fleetPerms, SalesPerms salesPerms) {
     final push = FleetPush.instance;
     push.onOpen = (target) {
       final ctx = ApiClient.navigatorKey.currentContext;
-      if (ctx == null || !fleetPerms.any) return;
+      if (ctx == null) return;
+      if (target.isSales) {
+        final id = int.tryParse(target.eventId ?? '');
+        if (id == null || !salesPerms.any) return;
+        Navigator.of(ctx).push(MaterialPageRoute(builder: (_) => SalesOrderDetailPage(orderId: id, perms: salesPerms)));
+        return;
+      }
+      if (!fleetPerms.any) return;
       openFleetAlert(ctx, eventId: target.eventId, category: target.category, perms: fleetPerms);
     };
-    push.syncForUser(allowed: fleetPerms.any);
+    push.syncForUser(allowed: fleetPerms.any || salesPerms.any);
     final pending = push.takePending();
     if (pending != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => push.onOpen?.call(pending));
@@ -363,7 +376,19 @@ class _MainShellState extends State<MainShell> {
           ));
         }
 
-        // 4. Profile
+        // 4. Kinh doanh (đơn hàng & lịch đổ)
+        int salesTabIndex = -1;
+        if (_salesPerms.any) {
+          salesTabIndex = children.length;
+          children.add(_salesVisited ? SalesHomePage(perms: _salesPerms) : const SizedBox.shrink());
+          destinations.add(const NavigationDestination(
+            icon: Icon(Icons.handshake_outlined),
+            selectedIcon: Icon(Icons.handshake_rounded),
+            label: 'Kinh doanh',
+          ));
+        }
+
+        // 5. Profile
         void profileHome() => setState(() => _currentIndex = 0);
         void profileTrips() {
           if (tripsTabIndex != -1) {
@@ -399,7 +424,10 @@ class _MainShellState extends State<MainShell> {
               child: NavigationBar(
                 selectedIndex: cleanIndex,
                 onDestinationSelected: (i) {
-                  setState(() => _currentIndex = i);
+                  setState(() {
+                    _currentIndex = i;
+                    if (i == salesTabIndex) _salesVisited = true;
+                  });
                 },
                 backgroundColor: Colors.transparent,
                 elevation: 0,

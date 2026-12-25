@@ -1,0 +1,524 @@
+/// Models of the "Kinh doanh" module (đơn hàng & lịch đổ bê tông).
+/// Same shapes as src/types/sales.ts of the web frontend (API /sales/*).
+library;
+
+double? _d(dynamic v) => v == null ? null : (v is num ? v.toDouble() : double.tryParse(v.toString()));
+int? _i(dynamic v) => v == null ? null : (v is num ? v.toInt() : int.tryParse(v.toString()));
+String? _s(dynamic v) => v == null ? null : (v.toString().isEmpty ? null : v.toString());
+List<Map<String, dynamic>> _list(dynamic v) =>
+    v is List ? v.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() : <Map<String, dynamic>>[];
+List<String> _strings(dynamic v) => v is List ? v.map((e) => e.toString()).toList() : <String>[];
+
+class SalesSettings {
+  final int confirmLeadMinutes;
+  final int confirmWarnMinutes;
+  final double mixerCapacityM3;
+  final List<String> grades;
+  final List<String> slumps;
+  final List<String> pourItems;
+
+  const SalesSettings({
+    this.confirmLeadMinutes = 120,
+    this.confirmWarnMinutes = 60,
+    this.mixerCapacityM3 = 10,
+    this.grades = const [],
+    this.slumps = const [],
+    this.pourItems = const [],
+  });
+
+  factory SalesSettings.fromJson(Map<String, dynamic> j) => SalesSettings(
+        confirmLeadMinutes: _i(j['confirm_lead_minutes']) ?? 120,
+        confirmWarnMinutes: _i(j['confirm_warn_minutes']) ?? 60,
+        mixerCapacityM3: _d(j['mixer_capacity_m3']) ?? 10,
+        grades: _strings(j['grades']),
+        slumps: _strings(j['slumps']),
+        pourItems: _strings(j['pour_items']),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'confirm_lead_minutes': confirmLeadMinutes,
+        'confirm_warn_minutes': confirmWarnMinutes,
+        'mixer_capacity_m3': mixerCapacityM3,
+        'grades': grades,
+        'slumps': slumps,
+        'pour_items': pourItems,
+      };
+}
+
+class SalesStation {
+  final int id;
+  final String name;
+  final String? status;
+  const SalesStation(this.id, this.name, this.status);
+}
+
+class SalesVehicle {
+  final int id;
+  final String? name;
+  final String? plate;
+  final String kind; // pump | mixer | other
+  const SalesVehicle(this.id, this.name, this.plate, this.kind);
+  String get label => [name, plate].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
+}
+
+class SalesUser {
+  final int id;
+  final String name;
+  const SalesUser(this.id, this.name);
+}
+
+class SalesMeta {
+  final SalesSettings settings;
+  final List<SalesStation> stations;
+  final List<SalesVehicle> vehicles;
+  final List<SalesUser> users;
+
+  const SalesMeta({required this.settings, this.stations = const [], this.vehicles = const [], this.users = const []});
+
+  factory SalesMeta.fromJson(Map<String, dynamic> j) => SalesMeta(
+        settings: SalesSettings.fromJson(Map<String, dynamic>.from(j['settings'] ?? {})),
+        stations: _list(j['stations'])
+            .map((e) => SalesStation(_i(e['station_id']) ?? 0, e['station_name']?.toString() ?? '', _s(e['station_status'])))
+            .toList(),
+        vehicles: _list(j['vehicles'])
+            .map((e) => SalesVehicle(_i(e['vehicle_id']) ?? 0, _s(e['vehicle_name']), _s(e['plate']), e['kind']?.toString() ?? 'other'))
+            .toList(),
+        users: _list(j['users']).map((e) => SalesUser(_i(e['user_id']) ?? 0, e['user_full_name']?.toString() ?? '')).toList(),
+      );
+
+  List<SalesVehicle> get pumps => vehicles.where((v) => v.kind == 'pump').toList();
+  List<SalesVehicle> get mixers => vehicles.where((v) => v.kind == 'mixer').toList();
+}
+
+class SalesSite {
+  final int id;
+  final int customerId;
+  final String name;
+  final String? address;
+  final double? lat;
+  final double? lng;
+  final String? contactName;
+  final String? contactPhone;
+  final String? note;
+  final bool isActive;
+  final int? orderCount;
+
+  const SalesSite({
+    required this.id,
+    required this.customerId,
+    required this.name,
+    this.address,
+    this.lat,
+    this.lng,
+    this.contactName,
+    this.contactPhone,
+    this.note,
+    this.isActive = true,
+    this.orderCount,
+  });
+
+  factory SalesSite.fromJson(Map<String, dynamic> j) => SalesSite(
+        id: _i(j['site_id']) ?? 0,
+        customerId: _i(j['customer_id']) ?? 0,
+        name: j['site_name']?.toString() ?? '',
+        address: _s(j['address']),
+        lat: _d(j['lat']),
+        lng: _d(j['lng']),
+        contactName: _s(j['contact_name']),
+        contactPhone: _s(j['contact_phone']),
+        note: _s(j['note']),
+        isActive: j['is_active'] != false,
+        orderCount: _i(j['order_count']),
+      );
+}
+
+class SalesCustomer {
+  final int id;
+  final String type; // business | individual
+  final String name;
+  final String? phone;
+  final String? taxCode;
+  final String? address;
+  final String? contactName;
+  final String? note;
+  final int? salesUserId;
+  final String? salesUserName;
+  final bool isActive;
+  final int siteCount;
+  final int openOrders;
+  final String? lastPourDate;
+  final List<SalesSite> sites;
+  final int? statOrders;
+  final double? statDeliveredM3;
+
+  const SalesCustomer({
+    required this.id,
+    required this.type,
+    required this.name,
+    this.phone,
+    this.taxCode,
+    this.address,
+    this.contactName,
+    this.note,
+    this.salesUserId,
+    this.salesUserName,
+    this.isActive = true,
+    this.siteCount = 0,
+    this.openOrders = 0,
+    this.lastPourDate,
+    this.sites = const [],
+    this.statOrders,
+    this.statDeliveredM3,
+  });
+
+  factory SalesCustomer.fromJson(Map<String, dynamic> j) {
+    final stats = j['stats'] is Map ? Map<String, dynamic>.from(j['stats']) : const <String, dynamic>{};
+    final sites = _list(j['sites']).map(SalesSite.fromJson).toList();
+    return SalesCustomer(
+      id: _i(j['customer_id']) ?? 0,
+      type: j['customer_type']?.toString() ?? 'business',
+      name: j['customer_name']?.toString() ?? '',
+      phone: _s(j['phone']),
+      taxCode: _s(j['tax_code']),
+      address: _s(j['address']),
+      contactName: _s(j['contact_name']),
+      note: _s(j['note']),
+      salesUserId: _i(j['sales_user_id']),
+      salesUserName: _s(j['sales_user_name']),
+      isActive: j['is_active'] != false,
+      siteCount: _i(j['site_count']) ?? sites.length,
+      openOrders: _i(j['open_orders']) ?? _i(stats['open_orders']) ?? 0,
+      lastPourDate: _s(j['last_pour_date']),
+      sites: sites,
+      statOrders: _i(stats['orders']),
+      statDeliveredM3: _d(stats['delivered_m3']),
+    );
+  }
+}
+
+class OrderVehicle {
+  final int id;
+  final String role; // pump | mixer
+  final String? name;
+  final String? plate;
+  const OrderVehicle(this.id, this.role, this.name, this.plate);
+  factory OrderVehicle.fromJson(Map<String, dynamic> j) =>
+      OrderVehicle(_i(j['vehicle_id']) ?? 0, j['role']?.toString() ?? 'mixer', _s(j['name']), _s(j['plate']));
+  String get label => [name, plate].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
+}
+
+class PlantTrip {
+  final String tripNo;
+  final String? truckPlate;
+  final String? driverName;
+  final double? m3;
+  final String? recipeCode;
+  final String? dateMix;
+  const PlantTrip({required this.tripNo, this.truckPlate, this.driverName, this.m3, this.recipeCode, this.dateMix});
+  factory PlantTrip.fromJson(Map<String, dynamic> j) => PlantTrip(
+        tripNo: j['trip_no']?.toString() ?? '',
+        truckPlate: _s(j['truck_plate']),
+        driverName: _s(j['driver_name']),
+        m3: _d(j['m3']),
+        recipeCode: _s(j['recipe_code']),
+        dateMix: _s(j['date_mix']),
+      );
+}
+
+class OrderActual {
+  final int count;
+  final double m3;
+  final List<PlantTrip> trips;
+  const OrderActual(this.count, this.m3, this.trips);
+  static OrderActual? fromJson(dynamic v) {
+    if (v is! Map) return null;
+    final j = Map<String, dynamic>.from(v);
+    return OrderActual(_i(j['count']) ?? 0, _d(j['m3']) ?? 0, _list(j['trips']).map(PlantTrip.fromJson).toList());
+  }
+}
+
+class OrderLogChange {
+  final String label;
+  final dynamic from;
+  final dynamic to;
+  const OrderLogChange(this.label, this.from, this.to);
+}
+
+class OrderLog {
+  final int id;
+  final String action;
+  final String? fromStatus;
+  final String? toStatus;
+  final List<OrderLogChange> changes;
+  final String? reason;
+  final DateTime? createdAt;
+  final String? userName;
+
+  const OrderLog({
+    required this.id,
+    required this.action,
+    this.fromStatus,
+    this.toStatus,
+    this.changes = const [],
+    this.reason,
+    this.createdAt,
+    this.userName,
+  });
+
+  factory OrderLog.fromJson(Map<String, dynamic> j) => OrderLog(
+        id: _i(j['sales_order_log_id']) ?? 0,
+        action: j['action']?.toString() ?? '',
+        fromStatus: _s(j['from_status']),
+        toStatus: _s(j['to_status']),
+        changes: _list(j['changes'])
+            .map((c) => OrderLogChange(c['label']?.toString() ?? c['field']?.toString() ?? '', c['from'], c['to']))
+            .toList(),
+        reason: _s(j['reason']),
+        createdAt: DateTime.tryParse(j['created_at']?.toString() ?? '')?.toLocal(),
+        userName: _s(j['user_name']),
+      );
+}
+
+class SalesOrder {
+  final Map<String, dynamic> raw;
+  final int id;
+  final String code;
+  final String status;
+  final String? statusReason;
+  final String channel;
+  final int customerId;
+  final String customerName;
+  final String customerType;
+  final String? customerPhone;
+  final int? siteId;
+  final String? siteName;
+  final String? siteAddress;
+  final double? siteLat;
+  final double? siteLng;
+  final String? siteContactName;
+  final String? siteContactPhone;
+  final String pourDate; // YYYY-MM-DD
+  final String? proposedTime; // HH:mm
+  final String? approvedTime;
+  final String? pourTime;
+  final DateTime? confirmDeadline;
+  final String? deadlineState; // no_time | overdue | due_soon | ok
+  final int? stationId;
+  final String? stationName;
+  final String? stationStatus;
+  final String grade;
+  final String? slump;
+  final String? pourItem;
+  final double? estVolume;
+  final double? confirmedVolume;
+  final double? actualVolume;
+  final int? estTrips;
+  final String pumpType;
+  final double? pumpLengthM;
+  final List<OrderVehicle> pumpVehicles;
+  final List<OrderVehicle> mixerVehicles;
+  final int? salesUserId;
+  final String? salesUserName;
+  final int? marketUserId;
+  final String? marketUserName;
+  final String? note;
+  final String? productionNote;
+  final String? approvedByName;
+  final DateTime? approvedAt;
+  final String? confirmedByName;
+  final DateTime? confirmedAt;
+  final DateTime? productionAckAt;
+  final String? productionAckByName;
+  final DateTime? startedAt;
+  final DateTime? completedAt;
+  final String? createdByName;
+  final DateTime? createdAt;
+  final int version;
+  final OrderActual? actual;
+  final List<OrderLog> logs;
+  final List<String> warnings;
+
+  SalesOrder({
+    required this.raw,
+    required this.id,
+    required this.code,
+    required this.status,
+    this.statusReason,
+    required this.channel,
+    required this.customerId,
+    required this.customerName,
+    required this.customerType,
+    this.customerPhone,
+    this.siteId,
+    this.siteName,
+    this.siteAddress,
+    this.siteLat,
+    this.siteLng,
+    this.siteContactName,
+    this.siteContactPhone,
+    required this.pourDate,
+    this.proposedTime,
+    this.approvedTime,
+    this.pourTime,
+    this.confirmDeadline,
+    this.deadlineState,
+    this.stationId,
+    this.stationName,
+    this.stationStatus,
+    required this.grade,
+    this.slump,
+    this.pourItem,
+    this.estVolume,
+    this.confirmedVolume,
+    this.actualVolume,
+    this.estTrips,
+    required this.pumpType,
+    this.pumpLengthM,
+    this.pumpVehicles = const [],
+    this.mixerVehicles = const [],
+    this.salesUserId,
+    this.salesUserName,
+    this.marketUserId,
+    this.marketUserName,
+    this.note,
+    this.productionNote,
+    this.approvedByName,
+    this.approvedAt,
+    this.confirmedByName,
+    this.confirmedAt,
+    this.productionAckAt,
+    this.productionAckByName,
+    this.startedAt,
+    this.completedAt,
+    this.createdByName,
+    this.createdAt,
+    required this.version,
+    this.actual,
+    this.logs = const [],
+    this.warnings = const [],
+  });
+
+  static DateTime? _t(dynamic v) => v == null ? null : DateTime.tryParse(v.toString())?.toLocal();
+
+  factory SalesOrder.fromJson(Map<String, dynamic> j) => SalesOrder(
+        raw: j,
+        id: _i(j['sales_order_id']) ?? 0,
+        code: j['order_code']?.toString() ?? '',
+        status: j['status']?.toString() ?? 'new',
+        statusReason: _s(j['status_reason']),
+        channel: j['channel']?.toString() ?? 'phone',
+        customerId: _i(j['customer_id']) ?? 0,
+        customerName: j['customer_name']?.toString() ?? '',
+        customerType: j['customer_type']?.toString() ?? 'business',
+        customerPhone: _s(j['customer_phone']),
+        siteId: _i(j['site_id']),
+        siteName: _s(j['site_name']),
+        siteAddress: _s(j['site_address']),
+        siteLat: _d(j['site_lat']),
+        siteLng: _d(j['site_lng']),
+        siteContactName: _s(j['site_contact_name']),
+        siteContactPhone: _s(j['site_contact_phone']),
+        pourDate: j['pour_date']?.toString() ?? '',
+        proposedTime: _s(j['proposed_time']),
+        approvedTime: _s(j['approved_time']),
+        pourTime: _s(j['pour_time']),
+        confirmDeadline: _t(j['confirm_deadline']),
+        deadlineState: _s(j['deadline_state']),
+        stationId: _i(j['station_id']),
+        stationName: _s(j['station_name']),
+        stationStatus: _s(j['station_status']),
+        grade: j['concrete_grade']?.toString() ?? '',
+        slump: _s(j['slump']),
+        pourItem: _s(j['pour_item']),
+        estVolume: _d(j['est_volume']),
+        confirmedVolume: _d(j['confirmed_volume']),
+        actualVolume: _d(j['actual_volume']),
+        estTrips: _i(j['est_trips']),
+        pumpType: j['pump_type']?.toString() ?? 'none',
+        pumpLengthM: _d(j['pump_length_m']),
+        pumpVehicles: _list(j['pump_vehicles']).map(OrderVehicle.fromJson).toList(),
+        mixerVehicles: _list(j['mixer_vehicles']).map(OrderVehicle.fromJson).toList(),
+        salesUserId: _i(j['sales_user_id']),
+        salesUserName: _s(j['sales_user_name']),
+        marketUserId: _i(j['market_user_id']),
+        marketUserName: _s(j['market_user_name']),
+        note: _s(j['note']),
+        productionNote: _s(j['production_note']),
+        approvedByName: _s(j['approved_by_name']),
+        approvedAt: _t(j['approved_at']),
+        confirmedByName: _s(j['confirmed_by_name']),
+        confirmedAt: _t(j['confirmed_at']),
+        productionAckAt: _t(j['production_ack_at']),
+        productionAckByName: _s(j['production_ack_by_name']),
+        startedAt: _t(j['started_at']),
+        completedAt: _t(j['completed_at']),
+        createdByName: _s(j['created_by_name']),
+        createdAt: _t(j['created_at']),
+        version: _i(j['version']) ?? 0,
+        actual: OrderActual.fromJson(j['actual']),
+        logs: _list(j['logs']).map(OrderLog.fromJson).toList(),
+        warnings: _strings(j['warnings']),
+      );
+
+  /// Volume to show: confirmed, else estimated.
+  double? get volume => confirmedVolume ?? estVolume;
+  bool get isClosed => const ['completed', 'cancelled', 'rejected'].contains(status);
+}
+
+class SalesSummary {
+  final int newCount;
+  final int proposed;
+  final int overdue;
+  final int dueSoon;
+  final int unacked;
+  final List<SalesOrder> attention;
+  const SalesSummary({this.newCount = 0, this.proposed = 0, this.overdue = 0, this.dueSoon = 0, this.unacked = 0, this.attention = const []});
+
+  factory SalesSummary.fromJson(Map<String, dynamic> j) => SalesSummary(
+        newCount: _i(j['new']) ?? 0,
+        proposed: _i(j['proposed']) ?? 0,
+        overdue: _i(j['overdue']) ?? 0,
+        dueSoon: _i(j['due_soon']) ?? 0,
+        unacked: _i(j['unacked']) ?? 0,
+        attention: _list(j['attention']).map(SalesOrder.fromJson).toList(),
+      );
+
+  int get total => newCount + proposed + overdue + dueSoon + unacked;
+}
+
+class ProductionStation {
+  final int? id;
+  final String name;
+  final String? status;
+  final List<SalesOrder> orders;
+  final double plannedM3;
+  final double pendingM3;
+  final double actualM3;
+  const ProductionStation({this.id, required this.name, this.status, this.orders = const [], this.plannedM3 = 0, this.pendingM3 = 0, this.actualM3 = 0});
+
+  factory ProductionStation.fromJson(Map<String, dynamic> j) => ProductionStation(
+        id: _i(j['station_id']),
+        name: j['station_name']?.toString() ?? '',
+        status: _s(j['station_status']),
+        orders: _list(j['orders']).map(SalesOrder.fromJson).toList(),
+        plannedM3: _d(j['planned_m3']) ?? 0,
+        pendingM3: _d(j['pending_m3']) ?? 0,
+        actualM3: _d(j['actual_m3']) ?? 0,
+      );
+}
+
+class CustomerOption {
+  final int id;
+  final String type;
+  final String name;
+  final String? phone;
+  final List<SalesSite> sites;
+  const CustomerOption(this.id, this.type, this.name, this.phone, this.sites);
+  factory CustomerOption.fromJson(Map<String, dynamic> j) => CustomerOption(
+        _i(j['customer_id']) ?? 0,
+        j['customer_type']?.toString() ?? 'business',
+        j['customer_name']?.toString() ?? '',
+        _s(j['phone']),
+        _list(j['sites']).map(SalesSite.fromJson).toList(),
+      );
+}

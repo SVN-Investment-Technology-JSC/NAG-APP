@@ -7,10 +7,12 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:nguyenanh/core/network/api_client.dart';
 import 'package:nguyenanh/core/push/firebase_config.dart';
+import 'package:nguyenanh/features/sales/data/sales_signals.dart';
 
 /// Background messages: the system tray shows "notification" payloads by itself; nothing else to do here.
 @pragma('vm:entry-point')
@@ -18,9 +20,10 @@ Future<void> fleetPushBackgroundHandler(RemoteMessage message) async {}
 
 /// What a tapped fleet notification asks the app to open.
 class FleetPushTarget {
-  final String? eventId;
-  final String category; // fuel | concrete
-  const FleetPushTarget({this.eventId, required this.category});
+  final String? eventId; // fleet event id, or the sales order id when [isSales]
+  final String category; // fuel | concrete, or the sales action
+  final bool isSales;
+  const FleetPushTarget({this.eventId, required this.category, this.isSales = false});
 }
 
 /// Real-time push for "Giám sát xe" alerts (Firebase Cloud Messaging).
@@ -39,6 +42,17 @@ class FleetPush extends ChangeNotifier {
     'Cảnh báo giám sát xe',
     description: 'Tụt dầu bất thường, bê tông thừa cần kiểm tra',
     importance: Importance.max,
+    playSound: true,
+    enableVibration: true,
+  );
+
+  /// Sales flow notifications (chờ duyệt giờ, đã chốt, nhắc hạn chốt…) — channel id sent by the backend.
+  static const salesChannelId = 'sales_orders';
+  static const _salesChannel = AndroidNotificationChannel(
+    salesChannelId,
+    'Đơn hàng & lịch đổ',
+    description: 'Chờ duyệt giờ, đã chốt khối lượng, nhắc hạn chốt',
+    importance: Importance.high,
     playSound: true,
     enableVibration: true,
   );
@@ -84,6 +98,9 @@ class FleetPush extends ChangeNotifier {
       await _local
           .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
           ?.createNotificationChannel(_channel);
+      await _local
+          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+          ?.createNotificationChannel(_salesChannel);
 
       // On Android 13+, ensure notification permission is requested so notifications are not blocked
       if (Platform.isAndroid) {
@@ -110,6 +127,9 @@ class FleetPush extends ChangeNotifier {
       pushTick++;
       notifyListeners();
     }
+    final sales = m.data['type'] == 'sales_order';
+    if (sales) SalesSignals.instance.bump(); // open sales screens reload
+    final channel = sales ? _salesChannel : _channel;
     final n = m.notification;
     if (n == null || Platform.isIOS) return; // iOS already presented it (options above)
     _local.show(
@@ -119,14 +139,14 @@ class FleetPush extends ChangeNotifier {
       payload: _encodePayload(m.data),
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
-          _channel.id,
-          _channel.name,
-          channelDescription: _channel.description,
-          importance: Importance.max,
-          priority: Priority.max,
+          channel.id,
+          channel.name,
+          channelDescription: channel.description,
+          importance: sales ? Importance.high : Importance.max,
+          priority: sales ? Priority.high : Priority.max,
           visibility: NotificationVisibility.public,
           icon: 'ic_stat_fleet',
-          color: const Color(0xFFDC2626),
+          color: sales ? const Color(0xFF4F46E5) : const Color(0xFFDC2626),
           styleInformation: BigTextStyleInformation(n.body ?? ''),
         ),
       ),
@@ -146,9 +166,14 @@ class FleetPush extends ChangeNotifier {
   }
 
   void _handleData(Map<String, dynamic> d) {
-    if (d['type'] != 'fleet_alert' && d['type'] != 'fleet_test') return;
+    final type = d['type'];
+    if (type != 'fleet_alert' && type != 'fleet_test' && type != 'sales_order') return;
     final id = (d['event_id'] ?? '').toString();
-    final target = FleetPushTarget(eventId: id.isEmpty ? null : id, category: (d['category'] ?? 'fuel').toString());
+    final target = FleetPushTarget(
+      eventId: id.isEmpty ? null : id,
+      category: (d['category'] ?? 'fuel').toString(),
+      isSales: type == 'sales_order',
+    );
     if (onOpen != null && ApiClient.navigatorKey.currentState != null) {
       onOpen!(target);
     } else {
@@ -163,7 +188,7 @@ class FleetPush extends ChangeNotifier {
     return p;
   }
 
-  /// Register (or unregister) this phone for the logged-in user. [allowed] = the user has a fleet permission.
+  /// Register (or unregister) this phone for the logged-in user. [allowed] = the user has a fleet or a sales permission.
   Future<void> syncForUser({required bool allowed}) async {
     if (!_ready) return;
     try {
@@ -208,7 +233,7 @@ class FleetPush extends ChangeNotifier {
       await ApiClient.dio.post('/fleet-push/devices', data: {
         'token': token,
         'platform': Platform.isIOS ? 'ios' : 'android',
-        'app_version': '2.2.2',
+        'app_version': (await PackageInfo.fromPlatform()).version,
       });
       _registered = true;
       notifyListeners();

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 import 'package:nguyenanh/core/network/app_endpoints.dart';
+import 'package:nguyenanh/features/sales/data/sales_signals.dart';
 
 class SocketService {
   io.Socket? _socket;
@@ -64,8 +65,13 @@ class SocketService {
       _onStatusChanged?.call();
     });
 
-    _socket!.on('update', (_) {
+    _socket!.on('update', (data) {
       debugPrint('[SOCKET] Received update event');
+      // sales orders only concern the "Kinh doanh" screens: do not reload the whole yard dashboard for them
+      if (data is Map && data['update_type'] == SalesSignals.updateType) {
+        SalesSignals.instance.bump();
+        return;
+      }
       _onUpdate?.call();
     });
 

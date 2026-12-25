@@ -1,0 +1,196 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
+
+import 'package:nguyenanh/core/ui_v2/fx_tokens.dart';
+import 'package:nguyenanh/core/ui_v2/fx_ui.dart';
+import 'package:nguyenanh/features/sales/data/sales_models.dart';
+import 'package:nguyenanh/features/sales/data/sales_service.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_actions.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_customers_tab.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_order_detail_page.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_production_tab.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_schedule_tab.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_ui.dart';
+
+/// Module "Kinh doanh" of the app: tabs Lịch đổ | Sản xuất | Khách hàng, each shown only with its permission.
+class SalesHomePage extends StatefulWidget {
+  final SalesPerms? perms;
+
+  /// Opened from a notification: show this order right away.
+  final int? openOrderId;
+  const SalesHomePage({super.key, this.perms, this.openOrderId});
+
+  @override
+  State<SalesHomePage> createState() => _SalesHomePageState();
+}
+
+class _SalesHomePageState extends State<SalesHomePage> {
+  SalesPerms? _perms;
+
+  @override
+  void initState() {
+    super.initState();
+    _perms = widget.perms;
+    if (_perms == null) {
+      SalesPerms.load().then((p) {
+        if (mounted) setState(() => _perms = p);
+      }).catchError((_) {
+        if (mounted) setState(() => _perms = const SalesPerms());
+      });
+    }
+    if (widget.openOrderId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openOrder(widget.openOrderId!));
+    }
+  }
+
+  Future<void> _openOrder(int id) async {
+    final p = _perms ?? await SalesPerms.load();
+    if (!mounted) return;
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => SalesOrderDetailPage(orderId: id, perms: p)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = FxTokens.of(context);
+    final p = _perms;
+    if (p == null) return Scaffold(backgroundColor: t.bg, body: const FxLoadingView());
+    final tabs = <(String, IconData, Widget)>[
+      if (p.viewSchedule) ('Lịch đổ', Icons.event_note_rounded, SalesScheduleTab(perms: p)),
+      if (p.viewProduction) ('Sản xuất', Icons.factory_rounded, SalesProductionTab(perms: p)),
+      if (p.viewCustomers) ('Khách hàng', Icons.contacts_rounded, SalesCustomersTab(perms: p)),
+    ];
+    if (tabs.isEmpty) {
+      return Scaffold(
+        backgroundColor: t.bg,
+        appBar: AppBar(backgroundColor: t.bg, title: Text('Kinh doanh', style: t.h2)),
+        body: const FxEmpty(icon: Icons.lock_outline_rounded, title: 'Chưa được cấp quyền Kinh doanh'),
+      );
+    }
+    return DefaultTabController(
+      length: tabs.length,
+      child: Scaffold(
+        backgroundColor: t.bg,
+        appBar: AppBar(
+          backgroundColor: t.bg,
+          surfaceTintColor: Colors.transparent,
+          title: Text('Kinh doanh', style: t.h2),
+          actions: [
+            if (p.settings)
+              IconButton(
+                tooltip: 'Cấu hình',
+                icon: const Icon(Icons.settings_outlined),
+                onPressed: () => showSalesSettings(context),
+              ),
+          ],
+          bottom: tabs.length < 2
+              ? null
+              : TabBar(
+                  tabs: tabs.map((e) => Tab(icon: Icon(e.$2, size: 18.sp), text: e.$1, iconMargin: EdgeInsets.only(bottom: 2.h))).toList(),
+                ),
+        ),
+        body: tabs.length < 2 ? tabs.first.$3 : TabBarView(children: tabs.map((e) => e.$3).toList()),
+      ),
+    );
+  }
+}
+
+/// "Cấu hình": confirm deadline, reminder, mixer capacity and the suggestion lists of the form.
+Future<void> showSalesSettings(BuildContext context) async {
+  SalesMeta meta;
+  try {
+    meta = await SalesService.instance.meta(force: true);
+  } catch (e) {
+    if (context.mounted) showSalesSnack(context, SalesService.errorText(e), error: true);
+    return;
+  }
+  if (!context.mounted) return;
+  final s = meta.settings;
+  final lead = TextEditingController(text: '${s.confirmLeadMinutes}');
+  final warn = TextEditingController(text: '${s.confirmWarnMinutes}');
+  final cap = TextEditingController(text: fmtNum(s.mixerCapacityM3));
+  final grades = TextEditingController(text: s.grades.join(', '));
+  final slumps = TextEditingController(text: s.slumps.join(', '));
+  final items = TextEditingController(text: s.pourItems.join(', '));
+  List<String> split(String v) => v.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+  final digits = [FilteringTextInputFormatter.digitsOnly];
+
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    builder: (ctx) => _SettingsSheet(
+      fields: [
+        salesTextField(lead, 'Chốt KL trước giờ đổ (phút)', keyboard: TextInputType.number, formatters: digits),
+        salesTextField(warn, 'Nhắc trước hạn chốt (phút)', keyboard: TextInputType.number, formatters: digits),
+        salesTextField(cap, 'Sức chở xe trộn (m³)', keyboard: const TextInputType.numberWithOptions(decimal: true)),
+        salesTextField(grades, 'Mác (cách nhau dấu phẩy)', maxLines: 2),
+        salesTextField(slumps, 'Độ sụt', maxLines: 2),
+        salesTextField(items, 'Hạng mục', maxLines: 2),
+      ],
+      onSave: () => SalesService.instance.updateSettings(SalesSettings(
+        confirmLeadMinutes: int.tryParse(lead.text) ?? s.confirmLeadMinutes,
+        confirmWarnMinutes: int.tryParse(warn.text) ?? s.confirmWarnMinutes,
+        mixerCapacityM3: parseVolume(cap.text) ?? s.mixerCapacityM3,
+        grades: split(grades.text),
+        slumps: split(slumps.text),
+        pourItems: split(items.text),
+      )),
+    ),
+  );
+}
+
+class _SettingsSheet extends StatefulWidget {
+  final List<Widget> fields;
+  final Future<SalesSettings> Function() onSave;
+  const _SettingsSheet({required this.fields, required this.onSave});
+  @override
+  State<_SettingsSheet> createState() => _SettingsSheetState();
+}
+
+class _SettingsSheetState extends State<_SettingsSheet> {
+  bool _busy = false;
+  String? _error;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = FxTokens.of(context);
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 16.h),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          Text('Cấu hình kinh doanh', style: t.h2),
+          SizedBox(height: 12.h),
+          ...widget.fields,
+          if (_error != null) Text(_error!, style: TextStyle(color: FxTokens.red, fontSize: 12.5.sp)),
+          SizedBox(height: 10.h),
+          FilledButton(
+            onPressed: _busy
+                ? null
+                : () async {
+                    setState(() {
+                      _busy = true;
+                      _error = null;
+                    });
+                    final nav = Navigator.of(context);
+                    final messenger = ScaffoldMessenger.of(context);
+                    try {
+                      await widget.onSave();
+                      nav.pop();
+                      messenger.showSnackBar(const SnackBar(content: Text('Đã lưu cấu hình'), behavior: SnackBarBehavior.floating));
+                    } catch (e) {
+                      setState(() {
+                        _busy = false;
+                        _error = SalesService.errorText(e);
+                      });
+                    }
+                  },
+            child: const Text('Lưu'),
+          ),
+        ]),
+      ),
+    );
+  }
+}
