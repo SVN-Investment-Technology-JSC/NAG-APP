@@ -12,7 +12,6 @@ import 'package:nguyenanh/features/sales/presentation/sales_extra.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_mixing.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_order_detail_page.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_production_tab.dart';
-import 'package:nguyenanh/features/sales/presentation/sales_schedule_tab.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_ui.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_workflow.dart';
 
@@ -60,8 +59,8 @@ class _SalesHomePageState extends State<SalesHomePage> {
     final p = _perms;
     if (p == null) return Scaffold(backgroundColor: t.bg, body: const FxLoadingView());
     final tabs = <(String, IconData, Widget)>[
-      if (p.viewSchedule) ('Lịch đổ', Icons.event_note_rounded, SalesScheduleTab(perms: p)),
-      if (p.viewDaySheet) ('Lịch ngày', Icons.table_chart_rounded, SalesDaySheetTab(perms: p)),
+      // Lịch đổ = lịch ngày theo file mẫu của chủ đầu tư
+      if (p.viewSchedule || p.viewDaySheet) ('Lịch đổ', Icons.event_note_rounded, SalesDaySheetTab(perms: p)),
       if (p.viewProduction) ('Sản xuất', Icons.factory_rounded, SalesProductionTab(perms: p)),
       if (p.viewMixing) ('Lệnh trộn', Icons.blender_rounded, SalesMixingTab(perms: p)),
       if (p.viewCustomers) ('Khách hàng', Icons.contacts_rounded, SalesCustomersTab(perms: p)),

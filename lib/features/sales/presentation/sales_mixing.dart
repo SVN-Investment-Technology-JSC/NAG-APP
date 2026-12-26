@@ -12,6 +12,7 @@ import 'package:nguyenanh/features/sales/data/sales_service.dart';
 import 'package:nguyenanh/features/sales/data/sales_signals.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_actions.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_order_detail_page.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_order_form_page.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_ui.dart';
 
 /// Lịch ngày (mẫu Excel của phòng kinh doanh), QLCL, lịch trộn và lệnh trộn — same API as the web
@@ -374,67 +375,88 @@ class _SalesDaySheetTabState extends State<SalesDaySheetTab> with AutomaticKeepA
     super.build(context);
     final t = FxTokens.of(context);
     final s = _sheet;
-    return RefreshIndicator(
-      onRefresh: _load,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(12.w, 8.h, 12.w, 40.h),
-        children: [
-          Text.rich(
-            TextSpan(
+    return Scaffold(
+      backgroundColor: t.bg,
+      floatingActionButton: p.create
+          ? FloatingActionButton.extended(
+              heroTag: 'sales-create',
+              onPressed: () async {
+                final o = await Navigator.of(context).push<SalesOrder>(MaterialPageRoute(builder: (_) => SalesOrderFormPage(perms: p)));
+                if (o == null || !mounted) return;
+                _load(silent: true);
+                final changed = await Navigator.of(context).push<bool>(
+                  MaterialPageRoute(
+                    builder: (_) => SalesOrderDetailPage(orderId: o.id, perms: p),
+                  ),
+                );
+                if (changed == true && mounted) _load(silent: true);
+              },
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Nhận lịch'),
+            )
+          : null,
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(12.w, 8.h, 12.w, 40.h),
+          children: [
+            Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(text: 'LỊCH NGÀY ${DateFormat('dd/MM/yyyy').format(_day)} '),
+                  TextSpan(
+                    text: '(${lunarText(_day)})',
+                    style: const TextStyle(color: _sheetRed),
+                  ),
+                ],
+              ),
+              style: t.h2.copyWith(fontWeight: FontWeight.w800),
+            ),
+            Row(
               children: [
-                TextSpan(text: 'LỊCH NGÀY ${DateFormat('dd/MM/yyyy').format(_day)} '),
-                TextSpan(
-                  text: '(${lunarText(_day)})',
-                  style: const TextStyle(color: _sheetRed),
+                IconButton(
+                  tooltip: 'Ngày trước',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.chevron_left_rounded),
+                  onPressed: () => _go(_day.subtract(const Duration(days: 1))),
+                ),
+                Expanded(
+                  child: InkWell(
+                    onTap: () async {
+                      final d = await pickSalesDate(context, _day, allowPast: true);
+                      if (d != null) _go(d);
+                    },
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8.h),
+                      child: Text(dayLabel(ymd(_day)), textAlign: TextAlign.center, style: t.h3),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Ngày sau',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.chevron_right_rounded),
+                  onPressed: () => _go(_day.add(const Duration(days: 1))),
                 ),
               ],
             ),
-            style: t.h2.copyWith(fontWeight: FontWeight.w800),
-          ),
-          Row(
-            children: [
-              IconButton(
-                tooltip: 'Ngày trước',
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.chevron_left_rounded),
-                onPressed: () => _go(_day.subtract(const Duration(days: 1))),
-              ),
-              Expanded(
-                child: InkWell(
-                  onTap: () async {
-                    final d = await pickSalesDate(context, _day, allowPast: true);
-                    if (d != null) _go(d);
-                  },
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8.h),
-                    child: Text(dayLabel(ymd(_day)), textAlign: TextAlign.center, style: t.h3),
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Ngày sau',
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.chevron_right_rounded),
-                onPressed: () => _go(_day.add(const Duration(days: 1))),
-              ),
+            if (s != null) _summary(t, s),
+            SizedBox(height: 8.h),
+            if (_loading && s == null)
+              const SalesLoading()
+            else if (_error != null && s == null)
+              FxEmpty(icon: Icons.error_outline_rounded, title: _error!)
+            else if (s != null && s.items.isEmpty)
+              const FxEmpty(icon: Icons.event_busy_rounded, title: 'Chưa có lịch')
+            else if (s != null) ...[
+              ...s.firm.asMap().entries.map((e) => _row(t, e.value, e.key + 1)),
+              _total(t, s),
+              ...s.open.map((o) => _row(t, o, null)),
+              if (_closed) ...s.closed.map((o) => _row(t, o, null, muted: true)),
             ],
-          ),
-          if (s != null) _summary(t, s),
-          SizedBox(height: 8.h),
-          if (_loading && s == null)
-            const SalesLoading()
-          else if (_error != null && s == null)
-            FxEmpty(icon: Icons.error_outline_rounded, title: _error!)
-          else if (s != null && s.items.isEmpty)
-            const FxEmpty(icon: Icons.event_busy_rounded, title: 'Chưa có lịch')
-          else if (s != null) ...[
-            ...s.firm.asMap().entries.map((e) => _row(t, e.value, e.key + 1)),
-            _total(t, s),
-            ...s.open.map((o) => _row(t, o, null)),
-            if (_closed) ...s.closed.map((o) => _row(t, o, null, muted: true)),
           ],
-        ],
+        ),
       ),
     );
   }

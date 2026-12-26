@@ -172,7 +172,7 @@ void main() {
     expect(perms!.viewDaySheet, isTrue);
     await t.pumpWidget(_app(SalesHomePage(perms: perms)));
     await _settle(t);
-    await t.tap(find.text('Lịch ngày'));
+    await t.tap(find.text('Lịch đổ'));
     await _settle(t);
     await _nextDay(t);
     await _settle(t, until: find.textContaining('ÂM LỊCH'));
