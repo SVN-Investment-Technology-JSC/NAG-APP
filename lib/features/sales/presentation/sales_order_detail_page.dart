@@ -110,7 +110,7 @@ class _SalesOrderDetailPageState extends State<SalesOrderDetailPage> {
     // QLCL
     if (p.qc && ['new', 'proposed', 'approved', 'confirmed', 'in_progress'].contains(st)) {
       final f = sheetFields(o, p, meta).firstWhere((x) => x.field == 'qc_note');
-      a.add(_Action('Kỹ thuật (QLCL)', Icons.science_outlined, () => salesEditCell(context, o, f, meta)));
+      a.add(_Action('Ghi chú cấp phối', Icons.science_outlined, () => salesEditCell(context, o, f, meta)));
     }
     if (p.operate && ['confirmed', 'in_progress'].contains(st) && o.productionAckAt == null && !p.issue) {
       a.add(_Action('SX tiếp nhận', Icons.how_to_reg_rounded, () => salesQuick(context, () => _api.ack(o.id), 'Đã tiếp nhận'), primary: true));
@@ -334,7 +334,7 @@ class _SalesOrderDetailPageState extends State<SalesOrderDetailPage> {
           if (o.note != null) SalesInfoRow('Ghi chú', o.note),
           if (o.productionNote != null) SalesInfoRow('Ghi chú SX', o.productionNote),
           if (o.qcNote != null)
-            SalesInfoRow('Kỹ thuật (QLCL)', o.qcNote,
+            SalesInfoRow('Ghi chú cấp phối', o.qcNote,
                 child: Text(o.qcNote!, style: t.body.copyWith(color: FxTokens.red, fontWeight: FontWeight.w700))),
           if (o.mixIssuedAt != null)
             SalesInfoRow(

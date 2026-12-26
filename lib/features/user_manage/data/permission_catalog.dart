@@ -372,7 +372,7 @@ const Map<String, String> kPermissionNames = {
   '/sales/production__issue': 'Chốt lịch trộn, phát lệnh trộn, gán người vận hành trạm',
   '/sales/day-sheet__view': 'Xem lịch ngày (mọi đơn trong ngày)',
   '/sales/day-sheet__price': 'Xem / nhập đơn giá',
-  '/sales/day-sheet__qc': 'Chỉnh kỹ thuật cột đỏ (QLCL)',
+  '/sales/day-sheet__qc': 'Ghi chú cấp phối, cột đỏ (QLCL)',
   '/sales/mixing__view': 'Xem lệnh trộn của trạm',
   '/sales/mixing__operate': 'Nhận lệnh, báo trộn xong (vận hành trạm)',
   '/sales/customers__view': 'Xem khách hàng, công trình',

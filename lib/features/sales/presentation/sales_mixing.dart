@@ -134,7 +134,7 @@ List<SheetField> sheetFields(SalesOrder o, SalesPerms p, SalesMeta? meta) {
       canEdit: kd,
     ),
     SheetField('note', 'Ghi chú', o.note ?? '', SheetKind.text, current: o.note, canEdit: kd),
-    SheetField('qc_note', 'Kỹ thuật (QLCL)', o.qcNote ?? '', SheetKind.text, current: o.qcNote, canEdit: p.qc && (planning || after)),
+    SheetField('qc_note', 'Ghi chú cấp phối', o.qcNote ?? '', SheetKind.text, current: o.qcNote, canEdit: p.qc && (planning || after)),
     SheetField('casting_sample', 'Đúc mẫu', o.castingSample ? 'CÓ' : 'KHÔNG', SheetKind.yesNo, current: o.castingSample, canEdit: kd),
     SheetField('contractor', 'Thầu', o.contractor ?? '', SheetKind.text, current: o.contractor, canEdit: office, hidden: true),
     SheetField('ward', 'Xã phường', o.ward ?? '', SheetKind.text, current: o.ward, canEdit: office, hidden: true),
@@ -1113,7 +1113,7 @@ Future<SalesOrder?> salesMixPlan(BuildContext context, SalesOrder o, SalesMeta m
   );
 }
 
-/// Phát (lại) lệnh trộn; QLCL chưa chỉnh kỹ thuật → hỏi lại trước.
+/// Phát (lại) lệnh trộn; QLCL chưa ghi chú cấp phối → hỏi lại trước.
 Future<SalesOrder?> salesMixIssue(BuildContext context, SalesOrder o) async {
   if (o.stationId == null) {
     showSalesSnack(context, 'Chọn trạm trộn trước khi phát lệnh', error: true);
@@ -1123,7 +1123,7 @@ Future<SalesOrder?> salesMixIssue(BuildContext context, SalesOrder o) async {
     final go = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('QLCL chưa chỉnh kỹ thuật'),
+        title: const Text('QLCL chưa ghi chú cấp phối'),
         content: const Text('Vẫn phát lệnh trộn cho trạm?'),
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Đóng')),

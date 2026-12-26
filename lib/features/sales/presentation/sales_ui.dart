@@ -155,7 +155,7 @@ const Map<String, String> kActionLabel = {
   'start': 'Bắt đầu đổ',
   'complete': 'Hoàn thành',
   'update_info': 'Sửa thông tin',
-  'qc_update': 'QLCL chỉnh kỹ thuật',
+  'qc_update': 'QLCL ghi chú cấp phối',
   'final_volume': 'KL chốt cuối',
   'mix_plan': 'Chốt lịch trộn',
   'mix_issue': 'Phát lệnh trộn',
