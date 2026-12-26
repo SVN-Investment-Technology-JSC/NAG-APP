@@ -130,7 +130,9 @@ class FleetPush extends ChangeNotifier {
       pushTick++;
       notifyListeners();
     }
-    final sales = m.data['type'] == 'sales_order' || m.data['type'].toString().startsWith('sales_portal');
+    final sales = m.data['type'] == 'sales_order' ||
+        m.data['type'] == 'sales_mixing' ||
+        m.data['type'].toString().startsWith('sales_portal');
     if (sales) SalesSignals.instance.bump(); // open sales screens reload
     final channel = sales ? _salesChannel : _channel;
     final n = m.notification;
@@ -171,12 +173,13 @@ class FleetPush extends ChangeNotifier {
   void _handleData(Map<String, dynamic> d) {
     final type = d['type'];
     final portal = type == 'sales_portal_order' || type == 'sales_portal_account';
-    if (type != 'fleet_alert' && type != 'fleet_test' && type != 'sales_order' && !portal) return;
+    final sales = type == 'sales_order' || type == 'sales_mixing'; // sales_mixing = lệnh trộn cho trạm
+    if (type != 'fleet_alert' && type != 'fleet_test' && !sales && !portal) return;
     final id = (d['event_id'] ?? '').toString();
     final target = FleetPushTarget(
       eventId: id.isEmpty || type == 'sales_portal_account' ? null : id,
       category: (d['category'] ?? 'fuel').toString(),
-      isSales: type == 'sales_order',
+      isSales: sales,
       isPortal: portal,
     );
     if (onOpen != null && ApiClient.navigatorKey.currentState != null) {

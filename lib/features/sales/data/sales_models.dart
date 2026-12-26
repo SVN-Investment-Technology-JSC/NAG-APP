@@ -16,6 +16,8 @@ class SalesSettings {
   final List<String> grades;
   final List<String> slumps;
   final List<String> pourItems;
+  final List<String> strengthAges;
+  final List<String> pumpOptions;
 
   const SalesSettings({
     this.confirmLeadMinutes = 120,
@@ -24,6 +26,8 @@ class SalesSettings {
     this.grades = const [],
     this.slumps = const [],
     this.pourItems = const [],
+    this.strengthAges = const ['R3', 'R7', 'R14', 'R28'],
+    this.pumpOptions = const ['Xả', 'Bơm cần', 'Bơm tĩnh'],
   });
 
   factory SalesSettings.fromJson(Map<String, dynamic> j) => SalesSettings(
@@ -33,6 +37,8 @@ class SalesSettings {
         grades: _strings(j['grades']),
         slumps: _strings(j['slumps']),
         pourItems: _strings(j['pour_items']),
+        strengthAges: j['strength_ages'] is List ? _strings(j['strength_ages']) : const ['R3', 'R7', 'R14', 'R28'],
+        pumpOptions: j['pump_options'] is List ? _strings(j['pump_options']) : const ['Xả', 'Bơm cần', 'Bơm tĩnh'],
       );
 
   Map<String, dynamic> toJson() => {
@@ -42,6 +48,8 @@ class SalesSettings {
         'grades': grades,
         'slumps': slumps,
         'pour_items': pourItems,
+        'strength_ages': strengthAges,
+        'pump_options': pumpOptions,
       };
 }
 
@@ -214,7 +222,10 @@ class PlantTrip {
   final double? m3;
   final String? recipeCode;
   final String? dateMix;
-  const PlantTrip({required this.tripNo, this.truckPlate, this.driverName, this.m3, this.recipeCode, this.dateMix});
+
+  /// "[691-06:30]": xe (3 số cuối biển) và giờ rời trạm.
+  final String? tag;
+  const PlantTrip({required this.tripNo, this.truckPlate, this.driverName, this.m3, this.recipeCode, this.dateMix, this.tag});
   factory PlantTrip.fromJson(Map<String, dynamic> j) => PlantTrip(
         tripNo: j['trip_no']?.toString() ?? '',
         truckPlate: _s(j['truck_plate']),
@@ -222,6 +233,7 @@ class PlantTrip {
         m3: _d(j['m3']),
         recipeCode: _s(j['recipe_code']),
         dateMix: _s(j['date_mix']),
+        tag: _s(j['tag']),
       );
 }
 
@@ -463,6 +475,101 @@ class SalesOrder {
   /// Volume to show: confirmed, else estimated.
   double? get volume => confirmedVolume ?? estVolume;
   bool get isClosed => const ['completed', 'cancelled', 'rejected'].contains(status);
+
+  // ── lịch ngày (mẫu Excel) ──
+  String? get contractor => _s(raw['contractor']);
+  String? get ward => _s(raw['ward']);
+
+  /// null khi không có quyền "Xem đơn giá".
+  double? get unitPrice => _d(raw['unit_price']);
+  String? get strengthAge => _s(raw['strength_age']);
+  String? get pumpOption => _s(raw['pump_option']);
+  String get pumpLabel => _s(raw['pump_label']) ?? (pumpType == 'none' ? 'Xả' : pumpType == 'line' ? 'Bơm tĩnh' : 'Bơm cần');
+  bool get castingSample => raw['casting_sample'] == true;
+  String get customerCode => _s(raw['customer_code']) ?? '';
+  String get trucks => _s(raw['trucks']) ?? '';
+
+  // ── QLCL ──
+  String? get qcNote => _s(raw['qc_note']);
+  String? get qcByName => _s(raw['qc_by_name']);
+  DateTime? get qcAt => _t(raw['qc_at']);
+
+  // ── lịch trộn / lệnh trộn ──
+  String? get mixTime => _s(raw['mix_time']);
+  int? get mixSeq => _i(raw['mix_seq']);
+  DateTime? get mixIssuedAt => _t(raw['mix_issued_at']);
+  String? get mixIssuedByName => _s(raw['mix_issued_by_name']);
+  DateTime? get mixReceivedAt => _t(raw['mix_received_at']);
+  String? get mixReceivedByName => _s(raw['mix_received_by_name']);
+  DateTime? get mixDoneAt => _t(raw['mix_done_at']);
+  String? get mixDoneByName => _s(raw['mix_done_by_name']);
+
+  /// Thay đổi sau khi phát lệnh trộn ("KL: 5 → 6").
+  List<String> get mixChanges => _strings(raw['mix_changes']);
+
+  bool get isFirm => const ['confirmed', 'in_progress', 'completed'].contains(status);
+  bool get isOpen => const ['new', 'proposed', 'approved'].contains(status);
+  bool get isAfterConfirm => const ['confirmed', 'in_progress'].contains(status);
+}
+
+/// Lịch ngày: như file Excel của phòng kinh doanh (đơn đã chốt trên dòng TỔNG, chưa chốt ở dưới).
+class DaySheet {
+  final String date;
+  final List<SalesOrder> items;
+  final double? plantM3;
+  final double firmM3;
+  final double openM3;
+  final double mixedM3;
+  final int qcMissing;
+  final int notIssued;
+  final List<String> issues;
+  const DaySheet({
+    required this.date,
+    this.items = const [],
+    this.plantM3,
+    this.firmM3 = 0,
+    this.openM3 = 0,
+    this.mixedM3 = 0,
+    this.qcMissing = 0,
+    this.notIssued = 0,
+    this.issues = const [],
+  });
+
+  factory DaySheet.fromJson(Map<String, dynamic> j) {
+    final t = j['totals'] is Map ? Map<String, dynamic>.from(j['totals']) : <String, dynamic>{};
+    final plant = j['plant'] is Map ? Map<String, dynamic>.from(j['plant']) : null;
+    return DaySheet(
+      date: j['date']?.toString() ?? '',
+      items: _list(j['items']).map(SalesOrder.fromJson).toList(),
+      plantM3: plant == null ? null : _d(plant['m3']),
+      firmM3: _d(t['firm_m3']) ?? 0,
+      openM3: _d(t['open_m3']) ?? 0,
+      mixedM3: _d(t['mixed_m3']) ?? 0,
+      qcMissing: _i(t['qc_missing']) ?? 0,
+      notIssued: _i(t['not_issued']) ?? 0,
+      issues: _strings(j['issues']),
+    );
+  }
+
+  List<SalesOrder> get firm => items.where((o) => o.isFirm).toList();
+  List<SalesOrder> get open => items.where((o) => o.isOpen).toList();
+  List<SalesOrder> get closed => items.where((o) => !o.isFirm && !o.isOpen).toList();
+}
+
+class MixingStation {
+  final int id;
+  final String name;
+  final String? status;
+  final List<SalesOrder> orders;
+  final int waiting;
+  const MixingStation({required this.id, required this.name, this.status, this.orders = const [], this.waiting = 0});
+  factory MixingStation.fromJson(Map<String, dynamic> j) => MixingStation(
+        id: _i(j['station_id']) ?? 0,
+        name: j['station_name']?.toString() ?? '',
+        status: _s(j['station_status']),
+        orders: _list(j['orders']).map(SalesOrder.fromJson).toList(),
+        waiting: _i(j['waiting']) ?? 0,
+      );
 }
 
 class SalesSummary {

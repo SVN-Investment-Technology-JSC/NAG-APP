@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import 'package:nguyenanh/core/ui_v2/fx_tokens.dart';
@@ -52,8 +54,13 @@ class _SalesOrderFormPageState extends State<SalesOrderFormPage> {
   final _item = TextEditingController();
   final _est = TextEditingController();
   final _confirmed = TextEditingController();
-  String _pump = 'none';
+  final _pumpOpt = TextEditingController(text: 'Xả');
   final _pumpLen = TextEditingController();
+  final _age = TextEditingController();
+  bool _sample = false;
+  final _contractor = TextEditingController();
+  final _ward = TextEditingController();
+  final _price = TextEditingController();
   int? _stationId;
   String _channel = 'phone';
   int? _salesUserId;
@@ -72,6 +79,7 @@ class _SalesOrderFormPageState extends State<SalesOrderFormPage> {
   bool get _canCreateSite => p.createCustomer || p.updateCustomer;
 
   String _n(double? v) => v == null ? '' : fmtNum(v).replaceAll('.', '');
+  bool get _noPump => RegExp(r'^(xả|không|đổ thẳng)', caseSensitive: false).hasMatch(_pumpOpt.text.trim()) || _pumpOpt.text.trim().isEmpty;
 
   @override
   void initState() {
@@ -87,7 +95,12 @@ class _SalesOrderFormPageState extends State<SalesOrderFormPage> {
       _item.text = o.pourItem ?? '';
       _est.text = _n(o.estVolume);
       _confirmed.text = _n(o.confirmedVolume);
-      _pump = o.pumpType;
+      _pumpOpt.text = o.pumpLabel;
+      _age.text = o.strengthAge ?? '';
+      _sample = o.castingSample;
+      _contractor.text = o.contractor ?? '';
+      _ward.text = o.ward ?? '';
+      _price.text = o.unitPrice == null ? '' : NumberFormat('#,##0', 'vi_VN').format(o.unitPrice);
       _pumpLen.text = _n(o.pumpLengthM);
       _stationId = o.stationId;
       _channel = o.channel;
@@ -102,6 +115,9 @@ class _SalesOrderFormPageState extends State<SalesOrderFormPage> {
       final now = DateTime.now();
       _date = widget.defaultDate ?? DateTime(now.year, now.month, now.day).add(const Duration(days: 1));
     }
+    _pumpOpt.addListener(() {
+      if (mounted) setState(() {});
+    });
     _api.meta().then((m) {
       if (mounted) setState(() => _meta = m);
     }).catchError((e) {
@@ -153,8 +169,13 @@ class _SalesOrderFormPageState extends State<SalesOrderFormPage> {
       'slump': _slump.text.trim().isEmpty ? null : _slump.text.trim(),
       'pour_item': _item.text.trim().isEmpty ? null : _item.text.trim(),
       'est_volume': parseVolume(_est.text),
-      'pump_type': _pump,
-      'pump_length_m': _pump == 'none' ? null : parseVolume(_pumpLen.text),
+      'pump_option': _pumpOpt.text.trim().isEmpty ? null : _pumpOpt.text.trim(),
+      'pump_length_m': _noPump ? null : parseVolume(_pumpLen.text),
+      'strength_age': _age.text.trim().isEmpty ? null : _age.text.trim(),
+      'casting_sample': _sample,
+      'contractor': _contractor.text.trim().isEmpty ? null : _contractor.text.trim(),
+      'ward': _ward.text.trim().isEmpty ? null : _ward.text.trim(),
+      if (p.price) 'unit_price': _price.text.replaceAll(RegExp(r'\D'), '').isEmpty ? null : int.parse(_price.text.replaceAll(RegExp(r'\D'), '')),
       'station_id': _stationId,
       'channel': _channel,
       'sales_user_id': _salesUserId,
@@ -412,21 +433,27 @@ class _SalesOrderFormPageState extends State<SalesOrderFormPage> {
     final s = meta.settings;
     return [
       _suggest(_grade, 'Mác', s.grades),
+      _suggest(_age, 'R', s.strengthAges),
       _suggest(_slump, 'Độ sụt', s.slumps),
       _suggest(_item, 'Hạng mục', s.pourItems),
       if (_afterConfirm)
         salesTextField(_confirmed, 'KL chốt (m³)', keyboard: const TextInputType.numberWithOptions(decimal: true))
       else
         salesTextField(_est, 'KL dự kiến (m³)', keyboard: const TextInputType.numberWithOptions(decimal: true)),
+      _suggest(_pumpOpt, 'Bơm', {...s.pumpOptions, ...meta.pumps.map((v) => v.name).whereType<String>()}.toList()),
+      if (!_noPump) salesTextField(_pumpLen, 'Chiều dài bơm (m)', keyboard: TextInputType.number),
       Padding(
         padding: EdgeInsets.only(bottom: 10.h),
-        child: SalesChoiceGroup<String>(
-          options: kPumpLabel.entries.map((e) => (e.key, e.value)).toList(),
-          value: _pump,
-          onChanged: (v) => setState(() => _pump = v),
-        ),
+        child: Row(children: [
+          Text('Đúc mẫu', style: t.body),
+          const Spacer(),
+          SalesChoiceGroup<bool>(
+            options: const [(false, 'Không'), (true, 'Có')],
+            value: _sample,
+            onChanged: (v) => setState(() => _sample = v),
+          ),
+        ]),
       ),
-      if (_pump != 'none') salesTextField(_pumpLen, 'Chiều dài bơm (m)', keyboard: TextInputType.number),
       Padding(
         padding: EdgeInsets.only(bottom: 10.h),
         child: DropdownButtonFormField<int?>(
@@ -440,6 +467,10 @@ class _SalesOrderFormPageState extends State<SalesOrderFormPage> {
           onChanged: (v) => setState(() => _stationId = v),
         ),
       ),
+      salesTextField(_contractor, 'Thầu'),
+      salesTextField(_ward, 'Xã phường'),
+      if (p.price)
+        salesTextField(_price, 'Đơn giá (đ/m³)', keyboard: TextInputType.number, formatters: [_ThousandsFormatter()]),
       salesTextField(_note, 'Ghi chú', maxLines: 3),
     ];
   }
@@ -555,5 +586,16 @@ class _CustomerPickerState extends State<_CustomerPicker> {
         ),
       ),
     );
+  }
+}
+
+/// "1250000" → "1.250.000" while typing.
+class _ThousandsFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final digits = newValue.text.replaceAll(RegExp(r'\D'), '');
+    if (digits.isEmpty) return const TextEditingValue();
+    final s = NumberFormat('#,##0', 'vi_VN').format(int.parse(digits));
+    return TextEditingValue(text: s, selection: TextSelection.collapsed(offset: s.length));
   }
 }

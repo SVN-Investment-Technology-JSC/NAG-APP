@@ -186,8 +186,8 @@ void main() {
     await _shot(t, '07-kd-nhat-ky');
     await t.pumpWidget(const SizedBox());
 
-    // ── sản xuất: chỉ thấy Lịch sản xuất, tiếp nhận đơn ──
-    await t.runAsync(() => _login('sx.test'));
+    // ── sản xuất (vai chỉ tiếp nhận, không phát lệnh trộn): chỉ thấy Lịch sản xuất, tiếp nhận đơn ──
+    await t.runAsync(() => _login('sx0.test'));
     final sxPerms = (await t.runAsync(() => SalesPerms.load()))!;
     expect(sxPerms.viewSchedule, isFalse);
     expect(sxPerms.operate, isTrue);

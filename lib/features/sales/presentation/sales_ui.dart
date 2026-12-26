@@ -14,9 +14,11 @@ import 'package:nguyenanh/features/user_manage/data/services/user_manage_service
 
 class SalesPerms {
   final bool viewSchedule, viewAll, create, update, propose, approve, confirm, confirmLate, editConfirmed, dispatch, cancel, settings;
-  final bool viewProduction, operate;
+  final bool viewProduction, operate, issue;
   final bool viewCustomers, createCustomer, updateCustomer, deleteCustomer, approveAccount;
   final bool viewReport;
+  final bool viewDaySheet, price, qc;
+  final bool viewMixing, operateMixing;
 
   const SalesPerms({
     this.viewSchedule = false,
@@ -33,20 +35,28 @@ class SalesPerms {
     this.settings = false,
     this.viewProduction = false,
     this.operate = false,
+    this.issue = false,
     this.viewCustomers = false,
     this.createCustomer = false,
     this.updateCustomer = false,
     this.deleteCustomer = false,
     this.approveAccount = false,
     this.viewReport = false,
+    this.viewDaySheet = false,
+    this.price = false,
+    this.qc = false,
+    this.viewMixing = false,
+    this.operateMixing = false,
   });
 
   static const schedule = '/sales/schedule';
   static const production = '/sales/production';
   static const customers = '/sales/customers';
   static const report = '/sales/report';
+  static const daySheet = '/sales/day-sheet';
+  static const mixing = '/sales/mixing';
 
-  bool get any => viewSchedule || viewProduction || viewCustomers || viewReport;
+  bool get any => viewSchedule || viewProduction || viewCustomers || viewReport || viewDaySheet || viewMixing;
 
   static SalesPerms fromList(String role, List<String> perms) {
     final admin = role == 'admin';
@@ -66,12 +76,18 @@ class SalesPerms {
       settings: k(schedule, 'settings'),
       viewProduction: k(production, 'view'),
       operate: k(production, 'operate'),
+      issue: k(production, 'issue'),
       viewCustomers: k(customers, 'view'),
       createCustomer: k(customers, 'create'),
       updateCustomer: k(customers, 'update'),
       deleteCustomer: k(customers, 'delete'),
       approveAccount: k(customers, 'approve_account'),
       viewReport: k(report, 'view'),
+      viewDaySheet: k(daySheet, 'view'),
+      price: k(daySheet, 'price'),
+      qc: k(daySheet, 'qc'),
+      viewMixing: k(mixing, 'view'),
+      operateMixing: k(mixing, 'operate'),
     );
   }
 
@@ -138,6 +154,14 @@ const Map<String, String> kActionLabel = {
   'ack': 'SX tiếp nhận',
   'start': 'Bắt đầu đổ',
   'complete': 'Hoàn thành',
+  'update_info': 'Sửa thông tin',
+  'qc_update': 'QLCL chỉnh kỹ thuật',
+  'final_volume': 'KL chốt cuối',
+  'mix_plan': 'Chốt lịch trộn',
+  'mix_issue': 'Phát lệnh trộn',
+  'mix_reissue': 'Phát lại lệnh trộn',
+  'mix_receive': 'Trạm nhận lệnh',
+  'mix_done': 'Trạm trộn xong',
   'production_update': 'SX cập nhật',
   'postpone': 'Hoãn',
   'cancel': 'Huỷ',

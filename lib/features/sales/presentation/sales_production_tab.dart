@@ -9,6 +9,7 @@ import 'package:nguyenanh/features/sales/data/sales_models.dart';
 import 'package:nguyenanh/features/sales/data/sales_service.dart';
 import 'package:nguyenanh/features/sales/data/sales_signals.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_actions.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_mixing.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_order_detail_page.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_ui.dart';
 
@@ -94,6 +95,7 @@ class _SalesProductionTabState extends State<SalesProductionTab> with AutomaticK
         children: [
           Row(children: [
             IconButton(
+              tooltip: 'Ngày trước',
               visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.chevron_left_rounded),
               onPressed: () {
@@ -114,6 +116,7 @@ class _SalesProductionTabState extends State<SalesProductionTab> with AutomaticK
               ),
             ),
             IconButton(
+              tooltip: 'Ngày sau',
               visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.chevron_right_rounded),
               onPressed: () {
@@ -122,6 +125,15 @@ class _SalesProductionTabState extends State<SalesProductionTab> with AutomaticK
               },
             ),
           ]),
+          if (p.issue && _meta != null)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () => showStationOperators(context, _meta!),
+                icon: Icon(Icons.group_outlined, size: 18.sp),
+                label: const Text('Người vận hành'),
+              ),
+            ),
           SizedBox(height: 6.h),
           if (_loading && _stations.isEmpty)
             const SalesLoading()
@@ -171,8 +183,24 @@ class _SalesProductionTabState extends State<SalesProductionTab> with AutomaticK
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
     final buttons = <Widget>[];
+    if (p.issue && meta != null && o.isAfterConfirm) {
+      final changed = o.mixChanges.isNotEmpty;
+      if (o.mixIssuedAt == null || changed) {
+        buttons.add(FilledButton.icon(
+          style: changed ? compact.copyWith(backgroundColor: const WidgetStatePropertyAll(FxTokens.red)) : compact,
+          onPressed: () => _run(() => salesMixIssue(context, o)),
+          icon: Icon(Icons.send_rounded, size: 16.sp),
+          label: Text(changed ? 'Phát lại' : 'Phát lệnh'),
+        ));
+      }
+      buttons.add(OutlinedButton(
+        style: compact,
+        onPressed: () => _run(() => salesMixPlan(context, o, meta)),
+        child: const Text('Lịch trộn'),
+      ));
+    }
     if (p.operate && meta != null) {
-      if (['confirmed', 'in_progress'].contains(o.status) && o.productionAckAt == null) {
+      if (['confirmed', 'in_progress'].contains(o.status) && o.productionAckAt == null && !p.issue) {
         buttons.add(FilledButton.tonal(
           style: compact,
           onPressed: () => _run(() => salesQuick(context, () => _api.ack(o.id), 'Đã tiếp nhận')),
@@ -189,7 +217,7 @@ class _SalesProductionTabState extends State<SalesProductionTab> with AutomaticK
       if (['confirmed', 'in_progress'].contains(o.status)) {
         buttons.add(OutlinedButton(style: compact, onPressed: () => _run(() => salesComplete(context, o)), child: const Text('Hoàn thành')));
       }
-      if (['approved', 'confirmed', 'in_progress'].contains(o.status)) {
+      if (['approved', 'confirmed', 'in_progress'].contains(o.status) && !(p.issue && o.isAfterConfirm)) {
         buttons.add(IconButton(
           visualDensity: VisualDensity.compact,
           tooltip: 'Đổi trạm',
@@ -229,17 +257,42 @@ class _SalesProductionTabState extends State<SalesProductionTab> with AutomaticK
               Text(
                 [
                   o.grade,
+                  o.strengthAge,
                   o.slump,
-                  if (o.pumpType != 'none') kPumpLabel[o.pumpType],
+                  o.pumpLabel,
+                  if (o.castingSample) 'đúc mẫu',
                   if (o.mixerVehicles.isNotEmpty) '${o.mixerVehicles.length} xe trộn',
                   if ((o.actual?.m3 ?? 0) > 0) 'đã trộn ${fmtNum(o.actual!.m3)}',
                 ].whereType<String>().join(' · '),
                 style: t.small,
               ),
+              if (o.qcNote != null)
+                Container(
+                  margin: EdgeInsets.only(top: 4.h),
+                  padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
+                  decoration: BoxDecoration(color: t.soft(FxTokens.red), borderRadius: BorderRadius.circular(6.r)),
+                  child: Text(o.qcNote!, style: t.small.copyWith(color: FxTokens.red, fontWeight: FontWeight.w700)),
+                ),
+              if (o.mixTime != null || o.mixSeq != null || o.mixIssuedAt != null) ...[
+                SizedBox(height: 4.h),
+                Text(
+                  [
+                    if (o.mixSeq != null) 'Thứ tự ${o.mixSeq}',
+                    if (o.mixTime != null) 'trộn ${timeText(o.mixTime)}',
+                    if (o.mixIssuedAt != null) 'phát ${fmtDateTime(o.mixIssuedAt)}',
+                    if (o.mixReceivedAt != null) '${o.mixReceivedByName ?? 'trạm'} nhận ${fmtDateTime(o.mixReceivedAt)}',
+                    if (o.mixDoneAt != null) 'trộn xong',
+                  ].join(' · '),
+                  style: t.small,
+                ),
+              ],
+              if (o.mixChanges.isNotEmpty)
+                Text('Đổi sau khi phát: ${o.mixChanges.join('; ')}', style: t.small.copyWith(color: FxTokens.red)),
               SizedBox(height: 6.h),
               Wrap(spacing: 6.w, runSpacing: 4.h, children: [
                 SalesStatusPill(o.status),
-                if (['confirmed', 'in_progress'].contains(o.status) && o.productionAckAt == null)
+                if (mixState(o) != null) FxPill(label: mixState(o)!.$1, tone: mixState(o)!.$2),
+                if (['confirmed', 'in_progress'].contains(o.status) && o.productionAckAt == null && !p.issue)
                   const FxPill(label: 'Chưa nhận', tone: FxTokens.amber, solid: true),
               ]),
               if (buttons.isNotEmpty) ...[

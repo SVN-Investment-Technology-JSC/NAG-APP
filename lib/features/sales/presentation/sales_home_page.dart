@@ -9,12 +9,14 @@ import 'package:nguyenanh/features/sales/data/sales_service.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_actions.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_customers_tab.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_extra.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_mixing.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_order_detail_page.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_production_tab.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_schedule_tab.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_ui.dart';
 
-/// Module "Kinh doanh" of the app: tabs Lịch đổ | Sản xuất | Khách hàng, each shown only with its permission.
+/// Module "Kinh doanh" of the app: tabs Lịch đổ | Lịch ngày | Sản xuất | Lệnh trộn | Khách hàng | Báo cáo, each shown
+/// only with its permission.
 class SalesHomePage extends StatefulWidget {
   final SalesPerms? perms;
 
@@ -58,7 +60,9 @@ class _SalesHomePageState extends State<SalesHomePage> {
     if (p == null) return Scaffold(backgroundColor: t.bg, body: const FxLoadingView());
     final tabs = <(String, IconData, Widget)>[
       if (p.viewSchedule) ('Lịch đổ', Icons.event_note_rounded, SalesScheduleTab(perms: p)),
+      if (p.viewDaySheet) ('Lịch ngày', Icons.table_chart_rounded, SalesDaySheetTab(perms: p)),
       if (p.viewProduction) ('Sản xuất', Icons.factory_rounded, SalesProductionTab(perms: p)),
+      if (p.viewMixing) ('Lệnh trộn', Icons.blender_rounded, SalesMixingTab(perms: p)),
       if (p.viewCustomers) ('Khách hàng', Icons.contacts_rounded, SalesCustomersTab(perms: p)),
       if (p.viewReport) ('Báo cáo', Icons.bar_chart_rounded, const SalesReportTab()),
     ];
@@ -116,6 +120,8 @@ Future<void> showSalesSettings(BuildContext context) async {
   final grades = TextEditingController(text: s.grades.join(', '));
   final slumps = TextEditingController(text: s.slumps.join(', '));
   final items = TextEditingController(text: s.pourItems.join(', '));
+  final ages = TextEditingController(text: s.strengthAges.join(', '));
+  final pumps = TextEditingController(text: s.pumpOptions.join(', '));
   List<String> split(String v) => v.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
   final digits = [FilteringTextInputFormatter.digitsOnly];
 
@@ -132,6 +138,8 @@ Future<void> showSalesSettings(BuildContext context) async {
         salesTextField(grades, 'Mác (cách nhau dấu phẩy)', maxLines: 2),
         salesTextField(slumps, 'Độ sụt', maxLines: 2),
         salesTextField(items, 'Hạng mục', maxLines: 2),
+        salesTextField(ages, 'R (lịch ngày)', maxLines: 2),
+        salesTextField(pumps, 'Bơm (lịch ngày)', maxLines: 2),
       ],
       onSave: () => SalesService.instance.updateSettings(SalesSettings(
         confirmLeadMinutes: int.tryParse(lead.text) ?? s.confirmLeadMinutes,
@@ -140,6 +148,8 @@ Future<void> showSalesSettings(BuildContext context) async {
         grades: split(grades.text),
         slumps: split(slumps.text),
         pourItems: split(items.text),
+        strengthAges: split(ages.text),
+        pumpOptions: split(pumps.text),
       )),
     ),
   );

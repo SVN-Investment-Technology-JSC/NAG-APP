@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -7,6 +8,7 @@ import 'package:nguyenanh/core/ui_v2/fx_ui.dart';
 import 'package:nguyenanh/features/sales/data/sales_models.dart';
 import 'package:nguyenanh/features/sales/data/sales_service.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_actions.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_mixing.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_extra.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_order_form_page.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_ui.dart';
@@ -88,7 +90,29 @@ class _SalesOrderDetailPageState extends State<SalesOrderDetailPage> {
     if (p.confirm && st == 'approved' && (!late || p.confirmLate)) {
       a.add(_Action('Chốt KL, gửi SX', Icons.task_alt_rounded, () => salesConfirm(context, o, meta), primary: true));
     }
-    if (p.operate && ['confirmed', 'in_progress'].contains(st) && o.productionAckAt == null) {
+    // Vận hành trạm (mở từ thông báo lệnh trộn)
+    if (p.operateMixing && o.mixIssuedAt != null && ['confirmed', 'in_progress'].contains(st)) {
+      if (o.mixReceivedAt == null) {
+        a.add(_Action('Nhận lệnh trộn', Icons.how_to_reg_rounded, () => salesQuick(context, () => _api.mixReceive(o.id), 'Đã nhận lệnh'),
+            primary: true));
+      } else if (o.mixDoneAt == null) {
+        a.add(_Action('Trộn xong', Icons.task_alt_rounded, () => salesQuick(context, () => _api.mixDone(o.id), 'Đã báo trộn xong')));
+      }
+    }
+    // Sản xuất: lịch trộn, phát lệnh
+    if (p.issue && ['confirmed', 'in_progress'].contains(st)) {
+      if (o.mixIssuedAt == null || o.mixChanges.isNotEmpty) {
+        a.add(_Action(o.mixIssuedAt == null ? 'Phát lệnh trộn' : 'Phát lại lệnh trộn', Icons.send_rounded, () => salesMixIssue(context, o),
+            primary: true));
+      }
+      a.add(_Action('Lịch trộn', Icons.schedule_rounded, () => salesMixPlan(context, o, meta)));
+    }
+    // QLCL
+    if (p.qc && ['new', 'proposed', 'approved', 'confirmed', 'in_progress'].contains(st)) {
+      final f = sheetFields(o, p, meta).firstWhere((x) => x.field == 'qc_note');
+      a.add(_Action('Kỹ thuật (QLCL)', Icons.science_outlined, () => salesEditCell(context, o, f, meta)));
+    }
+    if (p.operate && ['confirmed', 'in_progress'].contains(st) && o.productionAckAt == null && !p.issue) {
       a.add(_Action('SX tiếp nhận', Icons.how_to_reg_rounded, () => salesQuick(context, () => _api.ack(o.id), 'Đã tiếp nhận'), primary: true));
     }
     if (p.operate && st == 'confirmed') {
@@ -282,14 +306,15 @@ class _SalesOrderDetailPageState extends State<SalesOrderDetailPage> {
           SalesInfoRow('Giờ đề xuất', o.proposedTime),
           SalesInfoRow('Giờ duyệt', o.approvedTime),
           if (o.confirmDeadline != null) SalesInfoRow('Hạn chốt KL', fmtDateTime(o.confirmDeadline)),
-          SalesInfoRow('Mác', [o.grade, if (o.slump != null) 'sụt ${o.slump}'].join(' · ')),
+          SalesInfoRow('Mác', [[o.grade, o.strengthAge].whereType<String>().join(' '), if (o.slump != null) 'sụt ${o.slump}'].join(' · ')),
           SalesInfoRow('Hạng mục', o.pourItem),
           SalesInfoRow('KL dự kiến', fmtM3(o.estVolume)),
           SalesInfoRow('KL chốt', fmtM3(o.confirmedVolume)),
           if (o.actualVolume != null || (o.actual?.m3 ?? 0) > 0)
-            SalesInfoRow('KL thực tế', o.actualVolume != null ? fmtM3(o.actualVolume) : 'Đã trộn ${fmtM3(o.actual!.m3)}'),
+            SalesInfoRow('KL chốt cuối', o.actualVolume != null ? fmtM3(o.actualVolume) : 'Đã trộn ${fmtM3(o.actual!.m3)}'),
           if (o.estTrips != null) SalesInfoRow('Số chuyến', '≈ ${o.estTrips}'),
-          SalesInfoRow('Bơm', '${kPumpLabel[o.pumpType] ?? o.pumpType}${o.pumpLengthM != null ? ' · ${fmtNum(o.pumpLengthM)} m' : ''}'),
+          SalesInfoRow('Bơm', '${o.pumpLabel}${o.pumpLengthM != null ? ' · ${fmtNum(o.pumpLengthM)} m' : ''}'),
+          if (o.castingSample) const SalesInfoRow('Đúc mẫu', 'Có'),
           SalesInfoRow('Trạm trộn', o.stationName),
           SalesInfoRow('Xe bơm', o.pumpVehicles.map((v) => v.label).join(', ')),
           SalesInfoRow('Xe trộn', o.mixerVehicles.map((v) => v.label).join(', ')),
@@ -303,8 +328,28 @@ class _SalesOrderDetailPageState extends State<SalesOrderDetailPage> {
           if (o.approvedByName != null) SalesInfoRow('Duyệt giờ', '${o.approvedByName} · ${fmtDateTime(o.approvedAt)}'),
           if (o.confirmedByName != null) SalesInfoRow('Chốt KL', '${o.confirmedByName} · ${fmtDateTime(o.confirmedAt)}'),
           if (o.productionAckAt != null) SalesInfoRow('SX tiếp nhận', '${o.productionAckByName ?? ''} · ${fmtDateTime(o.productionAckAt)}'),
+          if (o.contractor != null) SalesInfoRow('Thầu', o.contractor),
+          if (o.ward != null) SalesInfoRow('Xã phường', o.ward),
+          if (o.unitPrice != null) SalesInfoRow('Đơn giá', '${NumberFormat('#,##0', 'vi_VN').format(o.unitPrice)} đ/m³'),
           if (o.note != null) SalesInfoRow('Ghi chú', o.note),
           if (o.productionNote != null) SalesInfoRow('Ghi chú SX', o.productionNote),
+          if (o.qcNote != null)
+            SalesInfoRow('Kỹ thuật (QLCL)', o.qcNote,
+                child: Text(o.qcNote!, style: t.body.copyWith(color: FxTokens.red, fontWeight: FontWeight.w700))),
+          if (o.mixIssuedAt != null)
+            SalesInfoRow(
+              'Lệnh trộn',
+              [
+                o.stationName,
+                if (o.mixTime != null) 'trộn ${timeText(o.mixTime)}',
+                '${o.mixIssuedByName ?? ''} phát ${fmtDateTime(o.mixIssuedAt)}',
+                o.mixReceivedAt != null ? '${o.mixReceivedByName ?? 'trạm'} nhận ${fmtDateTime(o.mixReceivedAt)}' : 'trạm chưa nhận',
+                if (o.mixDoneAt != null) 'trộn xong ${fmtDateTime(o.mixDoneAt)}',
+              ].whereType<String>().join(' · '),
+            ),
+          if (o.mixChanges.isNotEmpty)
+            SalesInfoRow('Đổi sau phát lệnh', o.mixChanges.join('; '),
+                child: Text(o.mixChanges.join('; '), style: t.body.copyWith(color: FxTokens.red))),
         ]),
       ),
       if (['approved', 'confirmed', 'in_progress', 'completed'].contains(o.status) &&

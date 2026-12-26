@@ -168,6 +168,51 @@ class SalesService {
   Future<void> approveAccount(int id, {int? customerId, int? salesUserId}) =>
       _dio.post('/sales/portal-accounts/$id/approve', data: {'customer_id': ?customerId, 'sales_user_id': ?salesUserId});
 
+  // ── lịch ngày, QLCL ──
+  Future<DaySheet> daySheet(String date) async =>
+      DaySheet.fromJson(_map(_data(await _dio.get('/sales/day-sheet', queryParameters: {'date': date}))));
+
+  /// Sửa một ô của lịch ngày (field: time | volume | actual_volume | qc_note | contractor | ward | unit_price |
+  /// pump_option | concrete_grade | strength_age | slump | pour_item | note | market_user_id | casting_sample).
+  Future<SalesOrder> cell(int id, {required String field, required dynamic value, required int version, String? reason}) =>
+      _put('/sales/orders/$id/cell', {'field': field, 'value': value, 'version': version, 'reason': ?reason});
+
+  Future<SalesOrder> setQc(int id, String? note, int version) =>
+      _put('/sales/orders/$id/qc', {'qc_note': note, 'version': version});
+
+  // ── lịch trộn, lệnh trộn, vận hành trạm ──
+  Future<SalesOrder> mixPlan(int id, Map<String, dynamic> body) => _put('/sales/orders/$id/mix-plan', body);
+  Future<SalesOrder> mixIssue(int id, int version) => _post('/sales/orders/$id/mix-issue', {'version': version});
+  Future<SalesOrder> mixReceive(int id) => _post('/sales/orders/$id/mix-receive');
+  Future<SalesOrder> mixDone(int id) => _post('/sales/orders/$id/mix-done');
+
+  Future<({List<int> myStations, List<MixingStation> stations})> mixing(String date) async {
+    final d = _map(_data(await _dio.get('/sales/mixing', queryParameters: {'date': date})));
+    final mine = d['my_station_ids'];
+    final st = d['stations'];
+    return (
+      myStations: mine is List ? mine.map((e) => (e as num).toInt()).toList() : <int>[],
+      stations: st is List ? st.whereType<Map>().map((e) => MixingStation.fromJson(Map<String, dynamic>.from(e))).toList() : <MixingStation>[],
+    );
+  }
+
+  /// station_id → user ids.
+  Future<Map<int, List<int>>> stationOperators() async {
+    final d = _data(await _dio.get('/sales/station-operators'));
+    final out = <int, List<int>>{};
+    if (d is List) {
+      for (final e in d.whereType<Map>()) {
+        final users = e['users'];
+        out[(e['station_id'] as num).toInt()] =
+            users is List ? users.whereType<Map>().map((u) => (u['user_id'] as num).toInt()).toList() : <int>[];
+      }
+    }
+    return out;
+  }
+
+  Future<void> setStationOperators(int stationId, List<int> userIds) =>
+      _dio.put('/sales/station-operators/$stationId', data: {'user_ids': userIds});
+
   Future<void> setAccountStatus(int id, String action, {String? reason}) =>
       _dio.post('/sales/portal-accounts/$id/$action', data: {'reason': ?reason});
 }
