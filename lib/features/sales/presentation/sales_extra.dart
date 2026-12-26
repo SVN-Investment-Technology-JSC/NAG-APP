@@ -129,6 +129,11 @@ class _SalesReportTabState extends State<SalesReportTab> with AutomaticKeepAlive
     }
   }
 
+  /// "–" when no plant ticket matched (no data), not −100 %.
+  String _diff(Map r) => r['diff_m3'] == null
+      ? '–'
+      : '${_n(r['diff_m3']) > 0 ? '+' : ''}${fmtNum(_n(r['diff_m3']))}${r['diff_pct'] != null ? ' (${fmtNum(_n(r['diff_pct']))}%)' : ''}';
+
   Color _diffTone(dynamic pct) {
     if (pct == null) return FxTokens.slate;
     final p = _n(pct).abs();
@@ -189,7 +194,7 @@ class _SalesReportTabState extends State<SalesReportTab> with AutomaticKeepAlive
                   _kpi(t, 'Đơn đã chốt', '${tot['orders']}'),
                   _kpi(t, 'KL chốt', fmtM3(_n(tot['confirmed_m3']))),
                   _kpi(t, 'Thực trộn', fmtM3(_n(tot['mixed_m3']))),
-                  _kpi(t, 'Lệch', '${_n(tot['diff_m3']) > 0 ? '+' : ''}${fmtNum(_n(tot['diff_m3']))}${tot['diff_pct'] != null ? ' (${fmtNum(_n(tot['diff_pct']))}%)' : ''}',
+                  _kpi(t, 'Lệch', _diff(tot),
                       color: _diffTone(tot['diff_pct'])),
                   _kpi(t, 'Đã giao', fmtM3(_n(tot['delivered_m3']))),
                 ]),
@@ -207,7 +212,7 @@ class _SalesReportTabState extends State<SalesReportTab> with AutomaticKeepAlive
                     Text('Chốt ${fmtM3(_n(r['confirmed_m3']))} · trộn ${fmtM3(_n(r['mixed_m3']))} · giao ${fmtM3(_n(r['delivered_m3']))}', style: t.body),
                     SizedBox(height: 2.h),
                     Text(
-                      'Lệch ${_n(r['diff_m3']) > 0 ? '+' : ''}${fmtNum(_n(r['diff_m3']))} m³${r['diff_pct'] != null ? ' (${fmtNum(_n(r['diff_pct']))}%)' : ''}',
+                      'Lệch ${_diff(r)}',
                       style: t.small.copyWith(color: t.ink(_diffTone(r['diff_pct']))),
                     ),
                   ]),

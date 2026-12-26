@@ -503,6 +503,7 @@ class SalesOrder {
   String? get mixReceivedByName => _s(raw['mix_received_by_name']);
   DateTime? get mixDoneAt => _t(raw['mix_done_at']);
   String? get mixDoneByName => _s(raw['mix_done_by_name']);
+  String? get completedByName => _s(raw['completed_by_name']);
 
   /// Thay đổi sau khi phát lệnh trộn ("KL: 5 → 6").
   List<String> get mixChanges => _strings(raw['mix_changes']);

@@ -160,13 +160,7 @@ void main() {
       'version': o['version'],
     });
     o = await _call('kd.test', 'POST', '/sales/orders/${o['sales_order_id']}/confirm', {'confirmed_volume': 5, 'version': o['version']});
-    o = await _call('sx.test', 'PUT', '/sales/orders/${o['sales_order_id']}/mix-plan', {
-      'station_id': stationA,
-      'mix_time': '06:15',
-      'mix_seq': 1,
-      'version': o['version'],
-    });
-    await _call('sx.test', 'POST', '/sales/orders/${o['sales_order_id']}/mix-issue', {'version': o['version']});
+    await _call('sx.test', 'POST', '/sales/orders/${o['sales_order_id']}/mix-issue', {'version': o['version'], 'station_id': stationA});
   });
 
   testWidgets('kd: Lịch ngày theo mẫu, sửa một ô', (t) async {
@@ -222,7 +216,7 @@ void main() {
     await _finish(t);
   });
 
-  testWidgets('vận hành trạm: nhận lệnh trộn', (t) async {
+  testWidgets('trạm trộn: hoàn thành lệnh', (t) async {
     t.view.physicalSize = Size(_w * 2, 1560);
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
@@ -233,24 +227,29 @@ void main() {
     await t.pumpWidget(_app(SalesHomePage(perms: perms)));
     await _settle(t);
     await _nextDay(t);
-    await _settle(t, until: find.text(code));
-    expect(find.text(code), findsOneWidget);
-    expect(find.text('PG 0.8, sụt cận trên'), findsWidgets);
+    await _settle(t, until: find.byType(FilledButton));
+    await _shot(t, 'mixing');
     final card = find.text(code);
     await t.scrollUntilVisible(card, 300, scrollable: _list<SalesMixingTab>());
     await t.pumpAndSettle();
-    await _shot(t, 'mixing');
-    final receive = find.text('Nhận lệnh');
-    expect(receive, findsWidgets);
-    await t.scrollUntilVisible(receive.first, 200, scrollable: _list<SalesMixingTab>());
+    expect(card, findsOneWidget);
+    // the card's own "Hoàn thành" button
+    final done = find.descendant(
+      of: find.ancestor(of: card, matching: find.byType(InkWell)).at(1), // outer card (the first one is the code chip)
+      matching: find.widgetWithText(FilledButton, 'Hoàn thành'),
+    );
+    await t.scrollUntilVisible(done, 100, scrollable: _list<SalesMixingTab>());
     await t.pumpAndSettle();
-    await t.tap(receive.hitTestable().first);
-    await _settle(t, until: find.text('Đã nhận lệnh'));
-    expect(find.text('Đã nhận lệnh'), findsOneWidget);
+    await t.tap(done.hitTestable());
+    await t.pumpAndSettle();
+    expect(find.textContaining('Hoàn thành '), findsOneWidget); // hộp xác nhận
+    await t.tap(find.widgetWithText(FilledButton, 'Hoàn thành').last);
+    await _settle(t, until: find.text('Đã hoàn thành'));
+    expect(find.text('Đã hoàn thành'), findsOneWidget);
     await _finish(t);
   });
 
-  testWidgets('sản xuất: lịch trộn, người vận hành', (t) async {
+  testWidgets('sản xuất: chọn trạm phát lệnh, người trực trạm', (t) async {
     t.view.physicalSize = Size(_w * 2, 1560);
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
@@ -262,12 +261,12 @@ void main() {
     await t.tap(find.text('Sản xuất'));
     await _settle(t);
     await _nextDay(t);
-    await _settle(t, until: find.text('Lịch trộn'));
-    expect(find.text('Lịch trộn'), findsWidgets);
-    expect(find.text('Người vận hành'), findsOneWidget);
+    await _settle(t, until: find.textContaining('Chờ phát'));
+    expect(find.textContaining('Chờ phát'), findsOneWidget);
+    expect(find.byType(FilledButton), findsWidgets); // nút chọn trạm = phát lệnh
     await _shot(t, 'production');
-    await t.tap(find.text('Người vận hành'));
-    await _settle(t, until: find.text('Người vận hành trạm'));
+    await t.tap(find.byTooltip('Người trực trạm'));
+    await _settle(t, until: find.text('Người trực trạm'));
     expect(find.text('Trạm A'), findsWidgets);
     await _shot(t, 'operators');
     await _finish(t);

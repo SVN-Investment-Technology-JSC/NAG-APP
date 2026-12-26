@@ -13,6 +13,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nguyenanh/core/network/api_client.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_home_page.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_production_tab.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_order_detail_page.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_ui.dart';
 import 'package:nguyenanh/features/sales_portal/portal_pages.dart';
@@ -186,7 +187,7 @@ void main() {
     await _shot(t, '07-kd-nhat-ky');
     await t.pumpWidget(const SizedBox());
 
-    // ── sản xuất (vai chỉ tiếp nhận, không phát lệnh trộn): chỉ thấy Lịch sản xuất, tiếp nhận đơn ──
+    // ── sản xuất (không có quyền phát lệnh): thấy đơn trong Lịch sản xuất, chưa phát lệnh ──
     await t.runAsync(() => _login('sx0.test'));
     final sxPerms = (await t.runAsync(() => SalesPerms.load()))!;
     expect(sxPerms.viewSchedule, isFalse);
@@ -195,19 +196,22 @@ void main() {
     await _settle(t);
     // the order is for tomorrow
     await t.tap(find.byIcon(Icons.chevron_right_rounded).first);
-    await _settle(t, until: find.text(customer));
-    expect(find.text(customer), findsOneWidget);
-    await _shot(t, '08-sx-lich-san-xuat');
-    await t.scrollUntilVisible(find.text(customer), 300, scrollable: find.byType(Scrollable).first);
-    await t.pumpAndSettle();
-    final card = find.ancestor(of: find.text(customer), matching: find.byType(InkWell)).first;
-    await t.tap(find.descendant(of: card, matching: find.widgetWithText(FilledButton, 'Tiếp nhận')));
+    await _settle(t); // tomorrow's list (network needs the settle loop's runAsync)
     await _settle(t);
+    await t.scrollUntilVisible(
+      find.text(customer),
+      300,
+      scrollable: find.descendant(of: find.byType(SalesProductionTab), matching: find.byType(Scrollable)).first,
+    );
+    await t.pumpAndSettle();
+    expect(find.text(customer), findsOneWidget);
+    final card = find.ancestor(of: find.text(customer), matching: find.byType(InkWell)).first;
+    expect(find.descendant(of: card, matching: find.text('Chưa phát lệnh')), findsOneWidget);
+    await _shot(t, '08-sx-lich-san-xuat');
     await t.pumpWidget(const SizedBox());
-
-    final acked = await t.runAsync(() async => (await ApiClient.dio.get('/sales/orders/$id')).data['data']['production_ack_at']);
-    expect(acked, isNotNull);
-    debugPrint('E2E order $id acked at $acked');
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 800)));
+    await t.pump(const Duration(seconds: 5));
+    debugPrint('E2E order $id in production list');
   }, skip: skip != null);
 
   testWidgets('khách đăng ký trên app → KD duyệt → khách đặt đơn (local)', (t) async {

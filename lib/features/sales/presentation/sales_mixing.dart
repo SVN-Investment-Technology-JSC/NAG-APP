@@ -794,20 +794,23 @@ class _SalesMixingTabState extends State<SalesMixingTab> with AutomaticKeepAlive
     _load();
   }
 
-  Future<void> _act(SalesOrder o, Future<SalesOrder> Function() call, String done) async {
-    setState(() => _busy = o.id);
-    await salesQuick(context, call, done);
-    if (!mounted) return;
-    setState(() => _busy = null);
-    _load(silent: true);
-  }
+  int? _stationId;
+
+  bool _done(SalesOrder o) => o.mixDoneAt != null || o.status == 'completed';
+  bool _closed(SalesOrder o) => ['cancelled', 'postponed', 'rejected'].contains(o.status);
 
   @override
   Widget build(BuildContext context) {
     super.build(context);
     final t = FxTokens.of(context);
-    final stations = _stations;
-    final waiting = stations?.fold<int>(0, (s, x) => s + x.waiting) ?? 0;
+    final stations = _stations ?? const <MixingStation>[];
+    MixingStation? station;
+    if (stations.isNotEmpty) {
+      station = stations.firstWhere((s) => s.id == _stationId, orElse: () => stations.first);
+    }
+    final list = station?.orders ?? const <SalesOrder>[];
+    final todo = list.where((o) => !_done(o) && !_closed(o)).toList();
+    final rest = [...list.where(_done), ...list.where((o) => _closed(o) && !_done(o))];
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
@@ -842,210 +845,191 @@ class _SalesMixingTabState extends State<SalesMixingTab> with AutomaticKeepAlive
               ),
             ],
           ),
-          if (waiting > 0)
-            Padding(
-              padding: EdgeInsets.only(bottom: 8.h),
-              child: FxPill(
-                label: '$waiting lệnh mới chờ nhận',
-                tone: FxTokens.amber,
-                solid: true,
-                icon: Icons.notifications_active_rounded,
-              ),
+          if (stations.length > 1) ...[
+            SalesChoiceGroup<int>(
+              value: station!.id,
+              onChanged: (v) => setState(() => _stationId = v),
+              options: stations.map((s) {
+                final left = s.orders.where((o) => !_done(o) && !_closed(o)).length;
+                return (s.id, left > 0 ? '${s.name} ($left)' : s.name);
+              }).toList(),
             ),
-          if (_loading && stations == null)
+            SizedBox(height: 8.h),
+          ],
+          if (_loading && _stations == null)
             const SalesLoading()
-          else if (_error != null && stations == null)
+          else if (_error != null && _stations == null)
             FxEmpty(icon: Icons.error_outline_rounded, title: _error!)
-          else if (stations == null || stations.isEmpty)
+          else if (station == null || list.isEmpty)
             const FxEmpty(icon: Icons.blender_outlined, title: 'Chưa có lệnh trộn')
-          else
-            ...stations.map((s) => _station(t, s)),
-        ],
-      ),
-    );
-  }
-
-  Widget _station(FxTokens t, MixingStation s) {
-    final st = kStationStatus[s.status];
-    return FxCard(
-      padding: EdgeInsets.all(10.w),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.factory_rounded, size: 18.sp, color: FxTokens.blue),
-              SizedBox(width: 8.w),
-              Expanded(child: Text(s.name, style: t.h3)),
-              if (st != null) FxPill(label: st.$1, tone: st.$2, dot: true),
+          else ...[
+            Text(
+              '${station.name}: chờ trộn ${todo.length} · ${fmtM3(todo.fold<double>(0, (a, o) => a + (o.volume ?? 0)))} · xong ${list.where(_done).length}',
+              style: t.small,
+            ),
+            SizedBox(height: 8.h),
+            for (var i = 0; i < todo.length; i++) _order(t, todo[i], i == 0),
+            if (todo.isEmpty)
+              Container(
+                padding: EdgeInsets.symmetric(vertical: 14.h),
+                decoration: BoxDecoration(color: t.soft(FxTokens.green), borderRadius: BorderRadius.circular(FxTokens.rTile)),
+                child: Text(
+                  'Đã trộn hết lệnh',
+                  textAlign: TextAlign.center,
+                  style: t.body.copyWith(color: FxTokens.green),
+                ),
+              ),
+            if (rest.isNotEmpty) ...[
+              SizedBox(height: 10.h),
+              FxCard(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  children: rest
+                      .map(
+                        (o) => ListTile(
+                          dense: true,
+                          onTap: () => _open(o),
+                          title: Text('${timeText(o.pourTime)} · ${o.customerName}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                          trailing: Text(
+                            _done(o) ? '✓ ${fmtM3(o.volume)}' : (o.status == 'postponed' ? 'Hoãn' : 'Huỷ'),
+                            style: t.small.copyWith(color: _done(o) ? FxTokens.green : FxTokens.red),
+                          ),
+                        ),
+                      )
+                      .toList(),
+                ),
+              ),
             ],
-          ),
-          SizedBox(height: 4.h),
-          Text('${s.orders.length} lệnh${s.waiting > 0 ? ' · ${s.waiting} chờ nhận' : ''}', style: t.small),
-          SizedBox(height: 8.h),
-          if (s.orders.isEmpty) Text('Chưa có lệnh', style: t.small),
-          ...s.orders.map((o) => _order(t, o)),
+          ],
         ],
       ),
     );
   }
 
-  Widget _order(FxTokens t, SalesOrder o) {
-    final active = o.isAfterConfirm;
-    final fresh = active && o.mixReceivedAt == null;
-    final (label, tone) = o.status == 'cancelled'
-        ? ('ĐÃ HUỶ', FxTokens.red)
-        : o.status == 'postponed'
-        ? ('HOÃN', FxTokens.orange)
-        : o.status == 'completed'
-        ? ('Hoàn thành', FxTokens.green)
-        : o.mixDoneAt != null
-        ? ('Trộn xong', FxTokens.green)
-        : o.mixReceivedAt != null
-        ? ('Đã nhận', FxTokens.blue)
-        : ('Lệnh mới', FxTokens.amber);
-    final mixed = (o.actual?.count ?? 0) > 0 ? o.actual!.m3 : 0.0;
-    final want = o.volume;
-    final pct = want == null || want == 0 ? 0.0 : (mixed / want).clamp(0.0, 1.0);
+  Future<void> _open(SalesOrder o) async {
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => SalesOrderDetailPage(orderId: o.id, perms: p),
+      ),
+    );
+    if (changed == true) _load(silent: true);
+  }
+
+  Widget _order(FxTokens t, SalesOrder o, bool next) {
     return Container(
-      margin: EdgeInsets.only(bottom: 8.h),
+      margin: EdgeInsets.only(bottom: 10.h),
       decoration: BoxDecoration(
-        color: t.cardAlt,
+        color: t.card,
         borderRadius: BorderRadius.circular(FxTokens.rTile),
-        border: Border.all(
-          color: fresh ? FxTokens.amber : (active || o.status == 'completed' ? t.border : FxTokens.red.withValues(alpha: 0.4)),
-          width: fresh ? 2 : 1,
-        ),
+        border: Border.all(color: next ? FxTokens.blue : t.border, width: next ? 2 : 1),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(FxTokens.rTile),
-        onTap: () async {
-          final changed = await Navigator.of(context).push<bool>(
-            MaterialPageRoute(
-              builder: (_) => SalesOrderDetailPage(orderId: o.id, perms: p),
-            ),
-          );
-          if (changed == true) _load(silent: true);
-        },
-        child: Opacity(
-          opacity: active || o.status == 'completed' ? 1 : 0.65,
-          child: Padding(
-            padding: EdgeInsets.all(10.w),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    if (o.mixSeq != null)
-                      Container(
-                        padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 1.h),
-                        margin: EdgeInsets.only(right: 6.w),
-                        decoration: BoxDecoration(color: t.text, borderRadius: BorderRadius.circular(4.r)),
-                        child: Text(
-                          '${o.mixSeq}',
-                          style: t.small.copyWith(color: t.card, fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                    Text(timeText(o.mixTime ?? o.pourTime).isEmpty ? '--' : timeText(o.mixTime ?? o.pourTime), style: t.num(20.sp)),
-                    if (o.mixTime != null && o.pourTime != null) ...[
-                      SizedBox(width: 6.w),
-                      Text('đổ ${timeText(o.pourTime)}', style: t.small),
-                    ],
-                    const Spacer(),
-                    FxPill(label: label, tone: tone, solid: fresh),
-                  ],
-                ),
-                SizedBox(height: 4.h),
-                Wrap(
-                  spacing: 10.w,
-                  runSpacing: 2.h,
-                  crossAxisAlignment: WrapCrossAlignment.end,
-                  children: [
-                    Text([o.grade, o.strengthAge].whereType<String>().join(' '), style: t.h2),
-                    if (o.slump != null) Text('sụt ${o.slump}', style: t.h2),
-                    Text(fmtM3(want), style: t.h2.copyWith(color: FxTokens.blue)),
-                    Text(o.pumpLabel, style: t.body),
-                    if (o.castingSample) const FxPill(label: 'Đúc mẫu', tone: FxTokens.violet),
-                  ],
-                ),
-                if (o.qcNote != null)
-                  Container(
-                    width: double.infinity,
-                    margin: EdgeInsets.only(top: 6.h),
-                    padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 5.h),
-                    decoration: BoxDecoration(color: t.soft(_sheetRed), borderRadius: BorderRadius.circular(6.r)),
-                    child: Text(o.qcNote!, style: t.h3.copyWith(color: _sheetRed)),
-                  ),
-                SizedBox(height: 6.h),
-                Text(
-                  o.customerName,
-                  style: t.body.copyWith(fontWeight: FontWeight.w600),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                if (o.siteName != null) Text(o.siteName!, style: t.small, maxLines: 1, overflow: TextOverflow.ellipsis),
-                SizedBox(height: 4.h),
-                InkWell(
-                  onTap: () {
-                    Clipboard.setData(ClipboardData(text: o.code));
-                    showSalesSnack(context, 'Đã chép mã ${o.code}');
-                  },
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text('Mã đơn ', style: t.small),
-                      Text(
-                        o.code,
-                        style: t.small.copyWith(fontWeight: FontWeight.w700, color: t.text),
-                      ),
-                      SizedBox(width: 4.w),
-                      Icon(Icons.copy_rounded, size: 14.sp, color: t.textMuted),
-                    ],
-                  ),
-                ),
-                if (o.productionNote != null) Text(o.productionNote!, style: t.small.copyWith(fontStyle: FontStyle.italic)),
-                if (!active && o.statusReason != null) Text(o.statusReason!, style: t.small.copyWith(color: FxTokens.red)),
-                if (active && want != null) ...[
-                  SizedBox(height: 6.h),
-                  Text('Đã trộn ${fmtNum(mixed)} / ${fmtNum(want)} m³ · ${o.actual?.count ?? 0} xe', style: t.small),
-                  SizedBox(height: 3.h),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(3.r),
-                    child: LinearProgressIndicator(value: pct, minHeight: 5.h, color: FxTokens.green, backgroundColor: t.track),
-                  ),
-                  if (o.actual?.trips.isNotEmpty == true) ...[
-                    SizedBox(height: 3.h),
-                    Text(o.actual!.trips.map((x) => x.tag ?? '').join(' '), style: t.tiny),
-                  ],
+        onTap: () => _open(o),
+        child: Padding(
+          padding: EdgeInsets.all(12.w),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  if (next) ...[const FxPill(label: 'Tiếp theo', tone: FxTokens.blue, solid: true), SizedBox(width: 8.w)],
+                  Text(timeText(o.pourTime).isEmpty ? '--' : timeText(o.pourTime), style: t.num(22.sp)),
+                  const Spacer(),
+                  Text(fmtM3(o.volume), style: t.num(22.sp, color: FxTokens.blue)),
                 ],
-                if (p.operateMixing && active) ...[
-                  SizedBox(height: 8.h),
-                  Row(
-                    children: [
-                      if (o.mixReceivedAt == null)
-                        Expanded(
-                          child: FilledButton(
-                            onPressed: _busy == o.id ? null : () => _act(o, () => _api.mixReceive(o.id), 'Đã nhận lệnh'),
-                            child: const Text('Nhận lệnh'),
-                          ),
+              ),
+              SizedBox(height: 4.h),
+              Text(
+                [
+                  [o.grade, o.strengthAge].whereType<String>().join(' '),
+                  if (o.slump != null) 'sụt ${o.slump}',
+                  o.pumpLabel,
+                  if (o.castingSample) 'đúc mẫu',
+                ].join(' · '),
+                style: t.h3,
+              ),
+              if (o.qcNote != null)
+                Container(
+                  width: double.infinity,
+                  margin: EdgeInsets.only(top: 6.h),
+                  padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 5.h),
+                  decoration: BoxDecoration(color: t.soft(_sheetRed), borderRadius: BorderRadius.circular(6.r)),
+                  child: Text(o.qcNote!, style: t.h3.copyWith(color: _sheetRed)),
+                ),
+              if (o.mixChanges.isNotEmpty)
+                Padding(
+                  padding: EdgeInsets.only(top: 4.h),
+                  child: Text('Đổi: ${o.mixChanges.join('; ')}', style: t.small.copyWith(color: FxTokens.red)),
+                ),
+              SizedBox(height: 6.h),
+              Text(
+                o.customerName,
+                style: t.body.copyWith(fontWeight: FontWeight.w600),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              if (o.siteName != null) Text(o.siteName!, style: t.small, maxLines: 1, overflow: TextOverflow.ellipsis),
+              SizedBox(height: 8.h),
+              Row(
+                children: [
+                  InkWell(
+                    onTap: () {
+                      Clipboard.setData(ClipboardData(text: o.code));
+                      showSalesSnack(context, 'Đã chép ${o.code}');
+                    },
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          o.code,
+                          style: t.small.copyWith(fontWeight: FontWeight.w700, color: t.text),
                         ),
-                      if (o.mixReceivedAt != null && o.mixDoneAt == null)
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: _busy == o.id ? null : () => _act(o, () => _api.mixDone(o.id), 'Đã báo trộn xong'),
-                            child: const Text('Trộn xong'),
-                          ),
-                        ),
-                    ],
+                        SizedBox(width: 4.w),
+                        Icon(Icons.copy_rounded, size: 14.sp, color: t.textMuted),
+                      ],
+                    ),
                   ),
+                  const Spacer(),
+                  if (p.operateMixing)
+                    FilledButton.icon(
+                      onPressed: _busy == o.id
+                          ? null
+                          : () async {
+                              setState(() => _busy = o.id);
+                              await salesStationDone(context, o);
+                              if (!mounted) return;
+                              setState(() => _busy = null);
+                              _load(silent: true);
+                            },
+                      icon: Icon(Icons.check_rounded, size: 18.sp),
+                      label: const Text('Hoàn thành'),
+                    ),
                 ],
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
+}
+
+/// Trạm báo hoàn thành: đơn xong (khối lượng giữ theo kinh doanh).
+Future<SalesOrder?> salesStationDone(BuildContext context, SalesOrder o) async {
+  final go = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text('Hoàn thành ${o.customerName}?'),
+      content: Text('${o.grade} · ${fmtM3(o.volume)}'),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Đóng')),
+        FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Hoàn thành')),
+      ],
+    ),
+  );
+  if (go != true || !context.mounted) return null;
+  return salesQuick(context, () => _api.mixDone(o.id), 'Đã hoàn thành');
 }
 
 // ───────────── sản xuất: lịch trộn, phát lệnh, người vận hành ─────────────
@@ -1113,18 +1097,33 @@ Future<SalesOrder?> salesMixPlan(BuildContext context, SalesOrder o, SalesMeta m
   );
 }
 
-/// Phát (lại) lệnh trộn; QLCL chưa ghi chú cấp phối → hỏi lại trước.
-Future<SalesOrder?> salesMixIssue(BuildContext context, SalesOrder o) async {
-  if (o.stationId == null) {
-    showSalesSnack(context, 'Chọn trạm trộn trước khi phát lệnh', error: true);
-    return null;
-  }
+/// Phát lệnh trộn: chọn trạm (đổi trạm = phát lại); QLCL chưa ghi chú cấp phối → hỏi lại trước.
+Future<SalesOrder?> salesMixIssue(BuildContext context, SalesOrder o, SalesMeta meta) async {
+  final stationId = await showModalBottomSheet<int>(
+    context: context,
+    showDragHandle: true,
+    builder: (ctx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: meta.stations
+            .map(
+              (s) => ListTile(
+                leading: Icon(s.id == o.stationId && o.mixIssuedAt != null ? Icons.radio_button_checked : Icons.factory_outlined),
+                title: Text(s.name),
+                onTap: () => Navigator.of(ctx).pop(s.id),
+              ),
+            )
+            .toList(),
+      ),
+    ),
+  );
+  if (stationId == null || !context.mounted) return null;
   if (o.qcNote == null) {
     final go = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('QLCL chưa ghi chú cấp phối'),
-        content: const Text('Vẫn phát lệnh trộn cho trạm?'),
+        content: const Text('Vẫn phát lệnh?'),
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Đóng')),
           FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Phát lệnh')),
@@ -1133,10 +1132,10 @@ Future<SalesOrder?> salesMixIssue(BuildContext context, SalesOrder o) async {
     );
     if (go != true || !context.mounted) return null;
   }
-  return salesQuick(context, () => _api.mixIssue(o.id, o.version), o.mixIssuedAt != null ? 'Đã phát lại lệnh trộn' : 'Đã phát lệnh trộn');
+  return salesQuick(context, () => _api.mixIssue(o.id, o.version, stationId: stationId), 'Đã phát lệnh');
 }
 
-/// "Người vận hành": ai nhận lệnh trộn của trạm nào (trạm chưa gán ai: mọi người vận hành đều nhận).
+/// "Người trực trạm": ai nhận lệnh trộn của trạm nào (trạm chưa gán ai: mọi người có quyền trạm đều nhận).
 Future<void> showStationOperators(BuildContext context, SalesMeta meta) async {
   Map<int, List<int>> map;
   try {
@@ -1160,7 +1159,7 @@ Future<void> showStationOperators(BuildContext context, SalesMeta meta) async {
           shrinkWrap: true,
           padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 16.h),
           children: [
-            Text('Người vận hành trạm', style: t.h2),
+            Text('Người trực trạm', style: t.h2),
             SizedBox(height: 8.h),
             ...meta.stations.map(
               (s) => ListTile(

@@ -12,6 +12,7 @@ import 'package:nguyenanh/features/sales/presentation/sales_mixing.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_extra.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_order_form_page.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_ui.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_workflow.dart';
 
 class _Action {
   final String label;
@@ -90,42 +91,25 @@ class _SalesOrderDetailPageState extends State<SalesOrderDetailPage> {
     if (p.confirm && st == 'approved' && (!late || p.confirmLate)) {
       a.add(_Action('Chốt KL, gửi SX', Icons.task_alt_rounded, () => salesConfirm(context, o, meta), primary: true));
     }
-    // Vận hành trạm (mở từ thông báo lệnh trộn)
-    if (p.operateMixing && o.mixIssuedAt != null && ['confirmed', 'in_progress'].contains(st)) {
-      if (o.mixReceivedAt == null) {
-        a.add(_Action('Nhận lệnh trộn', Icons.how_to_reg_rounded, () => salesQuick(context, () => _api.mixReceive(o.id), 'Đã nhận lệnh'),
-            primary: true));
-      } else if (o.mixDoneAt == null) {
-        a.add(_Action('Trộn xong', Icons.task_alt_rounded, () => salesQuick(context, () => _api.mixDone(o.id), 'Đã báo trộn xong')));
-      }
+    // Trạm trộn (mở từ thông báo lệnh trộn)
+    if (p.operateMixing && o.mixIssuedAt != null && o.mixDoneAt == null && ['confirmed', 'in_progress'].contains(st)) {
+      a.add(_Action('Hoàn thành', Icons.check_circle_rounded, () => salesStationDone(context, o), primary: true));
     }
-    // Sản xuất: lịch trộn, phát lệnh
-    if (p.issue && ['confirmed', 'in_progress'].contains(st)) {
-      if (o.mixIssuedAt == null || o.mixChanges.isNotEmpty) {
-        a.add(_Action(o.mixIssuedAt == null ? 'Phát lệnh trộn' : 'Phát lại lệnh trộn', Icons.send_rounded, () => salesMixIssue(context, o),
-            primary: true));
-      }
-      a.add(_Action('Lịch trộn', Icons.schedule_rounded, () => salesMixPlan(context, o, meta)));
+    // Sản xuất: chọn trạm = phát lệnh trộn
+    if (p.issue && ['confirmed', 'in_progress'].contains(st) && o.mixDoneAt == null) {
+      a.add(_Action(o.mixIssuedAt == null ? 'Phát lệnh trộn' : 'Đổi trạm / phát lại', Icons.send_rounded, () => salesMixIssue(context, o, meta),
+          primary: o.mixIssuedAt == null || o.mixChanges.isNotEmpty));
     }
     // QLCL
     if (p.qc && ['new', 'proposed', 'approved', 'confirmed', 'in_progress'].contains(st)) {
       final f = sheetFields(o, p, meta).firstWhere((x) => x.field == 'qc_note');
       a.add(_Action('Ghi chú cấp phối', Icons.science_outlined, () => salesEditCell(context, o, f, meta)));
     }
-    if (p.operate && ['confirmed', 'in_progress'].contains(st) && o.productionAckAt == null && !p.issue) {
-      a.add(_Action('SX tiếp nhận', Icons.how_to_reg_rounded, () => salesQuick(context, () => _api.ack(o.id), 'Đã tiếp nhận'), primary: true));
-    }
-    if (p.operate && st == 'confirmed') {
-      a.add(_Action('Bắt đầu đổ', Icons.play_circle_rounded, () => salesQuick(context, () => _api.start(o.id), 'Đã bắt đầu')));
-    }
-    if (p.operate && ['confirmed', 'in_progress'].contains(st)) {
-      a.add(_Action('Hoàn thành', Icons.flag_rounded, () => salesComplete(context, o), primary: st == 'in_progress'));
+    if (p.operate && ['confirmed', 'in_progress'].contains(st) && !(p.operateMixing && o.mixIssuedAt != null)) {
+      a.add(_Action('Hoàn thành', Icons.flag_rounded, () => salesComplete(context, o)));
     }
     if (p.dispatch && ['new', 'proposed', 'approved', 'confirmed', 'in_progress'].contains(st)) {
       a.add(_Action('Điều xe', Icons.local_shipping_rounded, () => salesDispatch(context, o, meta)));
-    }
-    if (p.operate && ['approved', 'confirmed', 'in_progress'].contains(st)) {
-      a.add(_Action('Trạm / ghi chú SX', Icons.factory_rounded, () => salesChangeStation(context, o, meta)));
     }
     if ((p.update && ['new', 'proposed', 'approved'].contains(st)) || (p.editConfirmed && ['confirmed', 'in_progress'].contains(st))) {
       a.add(_Action('Sửa', Icons.edit_rounded, () async {
@@ -235,8 +219,6 @@ class _SalesOrderDetailPageState extends State<SalesOrderDetailPage> {
   }
 
   List<Widget> _body(SalesOrder o, FxTokens t) {
-    final steps = ['new', 'proposed', 'approved', 'confirmed', 'in_progress', 'completed'];
-    final stepIdx = steps.indexOf(o.status);
     return [
       FxCard(
         child: Column(
@@ -245,31 +227,13 @@ class _SalesOrderDetailPageState extends State<SalesOrderDetailPage> {
             Wrap(spacing: 6.w, runSpacing: 6.h, children: [
               SalesStatusPill(o.status),
               DeadlinePill(o),
-              if (['confirmed', 'in_progress'].contains(o.status) && o.productionAckAt == null)
-                const FxPill(label: 'SX chưa nhận', tone: FxTokens.amber, icon: Icons.notifications_active_rounded),
             ]),
             SizedBox(height: 10.h),
             Text(o.customerName, style: t.h1.copyWith(fontSize: 18.sp)),
             SizedBox(height: 2.h),
             Text('${timeOf(o)} · ${dayLabel(o.pourDate)}', style: t.body.copyWith(fontWeight: FontWeight.w600)),
-            if (stepIdx >= 0) ...[
-              SizedBox(height: 12.h),
-              Row(
-                children: List.generate(steps.length, (i) {
-                  final done = i <= stepIdx;
-                  return Expanded(
-                    child: Container(
-                      height: 4.h,
-                      margin: EdgeInsets.only(right: i == steps.length - 1 ? 0 : 3.w),
-                      decoration: BoxDecoration(
-                        color: done ? (kSalesStatusColor[o.status] ?? FxTokens.blue) : t.track,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    ),
-                  );
-                }),
-              ),
-            ],
+            SizedBox(height: 12.h),
+            SalesOrderProgress(o),
             if (o.statusReason != null) ...[
               SizedBox(height: 10.h),
               Text('Lý do: ${o.statusReason}', style: t.small),
@@ -324,10 +288,6 @@ class _SalesOrderDetailPageState extends State<SalesOrderDetailPage> {
         child: Column(children: [
           SalesInfoRow('NV kinh doanh', o.salesUserName),
           SalesInfoRow('NV thị trường', o.marketUserName),
-          SalesInfoRow('Người nhận lịch', o.createdByName),
-          if (o.approvedByName != null) SalesInfoRow('Duyệt giờ', '${o.approvedByName} · ${fmtDateTime(o.approvedAt)}'),
-          if (o.confirmedByName != null) SalesInfoRow('Chốt KL', '${o.confirmedByName} · ${fmtDateTime(o.confirmedAt)}'),
-          if (o.productionAckAt != null) SalesInfoRow('SX tiếp nhận', '${o.productionAckByName ?? ''} · ${fmtDateTime(o.productionAckAt)}'),
           if (o.contractor != null) SalesInfoRow('Thầu', o.contractor),
           if (o.ward != null) SalesInfoRow('Xã phường', o.ward),
           if (o.unitPrice != null) SalesInfoRow('Đơn giá', '${NumberFormat('#,##0', 'vi_VN').format(o.unitPrice)} đ/m³'),

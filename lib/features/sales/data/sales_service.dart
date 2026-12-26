@@ -155,6 +155,9 @@ class SalesService {
   Future<Map<String, dynamic>> links(int orderId) async =>
       _map(_data(await _dio.get('/sales/orders/$orderId/links', options: Options(receiveTimeout: const Duration(seconds: 45)))));
 
+  /// Ai làm bước nào: roles + people per step, station operators.
+  Future<Map<String, dynamic>> workflow() async => _map(_data(await _dio.get('/sales/workflow')));
+
   Future<Map<String, dynamic>> dayPlan(String date) async => _map(_data(await _dio.get('/sales/day-plan', queryParameters: {'date': date})));
 
   Future<Map<String, dynamic>> report({required String from, required String to, required String group}) async =>
@@ -182,7 +185,8 @@ class SalesService {
 
   // ── lịch trộn, lệnh trộn, vận hành trạm ──
   Future<SalesOrder> mixPlan(int id, Map<String, dynamic> body) => _put('/sales/orders/$id/mix-plan', body);
-  Future<SalesOrder> mixIssue(int id, int version) => _post('/sales/orders/$id/mix-issue', {'version': version});
+  Future<SalesOrder> mixIssue(int id, int version, {int? stationId}) =>
+      _post('/sales/orders/$id/mix-issue', {'version': version, 'station_id': stationId});
   Future<SalesOrder> mixReceive(int id) => _post('/sales/orders/$id/mix-receive');
   Future<SalesOrder> mixDone(int id) => _post('/sales/orders/$id/mix-done');
 

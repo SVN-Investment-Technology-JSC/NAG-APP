@@ -14,6 +14,7 @@ import 'package:nguyenanh/features/sales/presentation/sales_order_detail_page.da
 import 'package:nguyenanh/features/sales/presentation/sales_production_tab.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_schedule_tab.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_ui.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_workflow.dart';
 
 /// Module "Kinh doanh" of the app: tabs Lịch đổ | Lịch ngày | Sản xuất | Lệnh trộn | Khách hàng | Báo cáo, each shown
 /// only with its permission.
@@ -82,6 +83,7 @@ class _SalesHomePageState extends State<SalesHomePage> {
           surfaceTintColor: Colors.transparent,
           title: Text('Kinh doanh', style: t.h2),
           actions: [
+            IconButton(tooltip: 'Ai làm bước nào', icon: const Icon(Icons.account_tree_outlined), onPressed: () => showSalesWorkflow(context)),
             if (p.settings)
               IconButton(
                 tooltip: 'Cấu hình',

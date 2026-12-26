@@ -406,29 +406,16 @@ Future<SalesOrder?> salesDispatch(BuildContext context, SalesOrder o, SalesMeta 
   );
 }
 
+/// Sản xuất hoàn thành đơn (khối lượng giữ theo kinh doanh, không nhập thêm).
 Future<SalesOrder?> salesComplete(BuildContext context, SalesOrder o) {
-  final initial = o.actual?.m3 != null && o.actual!.m3 > 0 ? o.actual!.m3 : o.confirmedVolume;
-  final vol = TextEditingController(text: initial == null ? '' : fmtNum(initial).replaceAll('.', ''));
   final note = TextEditingController();
   return SalesSheet.show(
     context,
     SalesSheet(
       title: 'Hoàn thành · ${o.code}',
       submitLabel: 'Hoàn thành',
-      validate: () => parseVolume(vol.text) == null ? 'Nhập khối lượng thực tế' : null,
-      fields: (ctx, set) => [
-        if (o.actual != null && o.actual!.count > 0)
-          Padding(
-            padding: EdgeInsets.only(bottom: 10.h),
-            child: Text('Trạm trộn ghi nhận ${o.actual!.count} chuyến · ${fmtM3(o.actual!.m3)}', style: FxTokens.of(ctx).small),
-          ),
-        salesTextField(vol, 'Khối lượng thực tế (m³)', keyboard: const TextInputType.numberWithOptions(decimal: true), formatters: _decimal),
-        salesTextField(note, 'Ghi chú', maxLines: 3),
-      ],
-      onSubmit: () => _api.complete(o.id, {
-        'actual_volume': parseVolume(vol.text),
-        if (note.text.trim().isNotEmpty) 'note': note.text.trim(),
-      }),
+      fields: (ctx, set) => [salesTextField(note, 'Ghi chú', maxLines: 3)],
+      onSubmit: () => _api.complete(o.id, {if (note.text.trim().isNotEmpty) 'note': note.text.trim()}),
     ),
   );
 }
