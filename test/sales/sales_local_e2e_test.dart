@@ -249,8 +249,8 @@ void main() {
     final kd = (await t.runAsync(() => SalesPerms.load()))!;
     expect(kd.approveAccount, isTrue);
     await t.pumpWidget(_app(SalesHomePage(perms: kd)));
-    await _settle(t, until: find.text('Khách hàng'));
-    await t.tap(find.text('Khách hàng').first);
+    await _settle(t, until: find.widgetWithText(Tab, 'Khách hàng'));
+    await t.tap(find.widgetWithText(Tab, 'Khách hàng')); // (the sheet also has a "Khách hàng" column)
     await _settle(t, until: find.textContaining('Tài khoản app'));
     await t.tap(find.textContaining('Tài khoản app').first);
     await _settle(t, until: find.text('Chị Hoa thử app'));

@@ -13,6 +13,7 @@ import 'package:nguyenanh/features/sales/data/sales_signals.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_actions.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_order_detail_page.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_order_form_page.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_sheet_table.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_ui.dart';
 
 /// Lịch ngày (mẫu Excel của phòng kinh doanh), QLCL, lịch trộn và lệnh trộn — same API as the web
@@ -317,12 +318,29 @@ class _SalesDaySheetTabState extends State<SalesDaySheetTab> with AutomaticKeepA
   String? _error;
   bool _hidden = false;
   bool _closed = false;
+  bool _table = true; // bảng theo file mẫu; "Thẻ" cho ai thích
   Timer? _poll;
 
   SalesPerms get p => widget.perms;
 
   @override
   bool get wantKeepAlive => true;
+
+  Future<void> _fullScreen() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => SalesSheetFullPage(
+          title: 'LỊCH NGÀY ${DateFormat('dd/MM/yyyy').format(_day)} (${lunarText(_day)})',
+          load: () => _api.daySheet(ymd(_day)),
+          onTap: _openRow,
+          showHidden: _hidden,
+          showClosed: _closed,
+          canSeePrice: p.price,
+        ),
+      ),
+    );
+    if (mounted) _load(silent: true);
+  }
 
   @override
   void initState() {
@@ -449,6 +467,8 @@ class _SalesDaySheetTabState extends State<SalesDaySheetTab> with AutomaticKeepA
               FxEmpty(icon: Icons.error_outline_rounded, title: _error!)
             else if (s != null && s.items.isEmpty)
               const FxEmpty(icon: Icons.event_busy_rounded, title: 'Chưa có lịch')
+            else if (s != null && _table)
+              SalesSheetTable(sheet: s, showHidden: _hidden, showClosed: _closed, canSeePrice: p.price, onTap: _openRow)
             else if (s != null) ...[
               ...s.firm.asMap().entries.map((e) => _row(t, e.value, e.key + 1)),
               _total(t, s),
@@ -493,6 +513,18 @@ class _SalesDaySheetTabState extends State<SalesDaySheetTab> with AutomaticKeepA
           spacing: 14.w,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
+            SalesChoiceGroup<bool>(
+              value: _table,
+              onChanged: (v) => setState(() => _table = v),
+              options: const [(true, 'Bảng'), (false, 'Thẻ')],
+            ),
+            if (_table)
+              IconButton(
+                tooltip: 'Toàn màn hình',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.fullscreen_rounded),
+                onPressed: _fullScreen,
+              ),
             _switch(t, 'Cột ẩn', _hidden, (v) => setState(() => _hidden = v)),
             if (s.closed.isNotEmpty) _switch(t, 'Hoãn / huỷ (${s.closed.length})', _closed, (v) => setState(() => _closed = v)),
           ],
