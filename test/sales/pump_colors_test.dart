@@ -17,12 +17,22 @@ void main() {
     ));
     await t.tap(find.text('B9'));
     await t.pumpAndSettle();
-    expect(find.text('Mã màu'), findsOneWidget);
-    await t.enterText(find.byType(TextField), '#3C78D8');
-    await t.pump();
-    await t.tap(find.text('Chọn'));
+    // tap a swatch of the palette (row 4, 6th = #3C78D8)
+    final swatch = find.byWidgetPredicate(
+        (w) => w is Container && w.decoration is BoxDecoration && (w.decoration as BoxDecoration).color == const Color(0xFF3C78D8));
+    expect(swatch, findsWidgets);
+    await t.tap(swatch.first);
     await t.pumpAndSettle();
     expect(colors['B9'], '#3C78D8');
+    // "Màu khác": sliders then Chọn
+    await t.tap(find.text('B9'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Màu khác'));
+    await t.pumpAndSettle();
+    expect(find.byType(Slider), findsNWidgets(3));
+    await t.tap(find.text('Chọn'));
+    await t.pumpAndSettle();
+    expect(colors['B9'], isNotNull);
     await t.tap(find.text('B1'));
     await t.pumpAndSettle();
     await t.tap(find.text('Bỏ màu'));

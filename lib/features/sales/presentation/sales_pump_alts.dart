@@ -10,6 +10,15 @@ import 'package:nguyenanh/features/sales/presentation/sales_ui.dart';
 
 const kPumpPresets = ['#FFFF00', '#00FF00', '#00FFFF', '#E69138', '#FF00FF', '#674EA7', '#FF0000', '#3C78D8', '#999999'];
 
+/// Bảng màu như ô tô màu của Excel / Google Sheets: chạm là chọn.
+const kPumpPalette = [
+  ['#FF0000', '#FF9900', '#FFFF00', '#00FF00', '#00FFFF', '#4A86E8', '#0000FF', '#9900FF', '#FF00FF', '#999999'],
+  ['#F4CCCC', '#FCE5CD', '#FFF2CC', '#D9EAD3', '#D0E0E3', '#C9DAF8', '#CFE2F3', '#D9D2E9', '#EAD1DC', '#EFEFEF'],
+  ['#E06666', '#F6B26B', '#FFD966', '#93C47D', '#76A5AF', '#6D9EEB', '#6FA8DC', '#8E7CC3', '#C27BA0', '#B7B7B7'],
+  ['#CC0000', '#E69138', '#F1C232', '#6AA84F', '#45818E', '#3C78D8', '#3D85C6', '#674EA7', '#A64D79', '#666666'],
+  ['#990000', '#B45F06', '#BF9000', '#38761D', '#134F5C', '#1155CC', '#0B5394', '#351C75', '#741B47', '#434343'],
+];
+
 Color? hexColor(String? hex) {
   if (hex == null || !RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(hex)) return null;
   return Color(int.parse('FF${hex.substring(1)}', radix: 16));
@@ -168,12 +177,9 @@ class _ColorSheet extends StatefulWidget {
 
 class _ColorSheetState extends State<_ColorSheet> {
   late HSVColor _hsv = HSVColor.fromColor(hexColor(widget.initial) ?? const Color(0xFFFFFF00));
-  late final _hex = TextEditingController(text: _hexOf(_hsv.toColor()));
+  bool _more = false;
 
-  void _set(HSVColor v) => setState(() {
-    _hsv = v;
-    _hex.text = _hexOf(v.toColor());
-  });
+  void _set(HSVColor v) => setState(() => _hsv = v);
 
   Widget _slider(String label, double value, double max, List<Color> track, ValueChanged<double> onChanged) {
     final t = FxTokens.of(context);
@@ -182,7 +188,7 @@ class _ColorSheetState extends State<_ColorSheet> {
       child: Row(
         children: [
           SizedBox(
-            width: 64.w,
+            width: 56.w,
             child: Text(label, style: t.small),
           ),
           Expanded(
@@ -190,7 +196,7 @@ class _ColorSheetState extends State<_ColorSheet> {
               alignment: Alignment.center,
               children: [
                 Container(
-                  height: 10.h,
+                  height: 12.h,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(6.r),
                     gradient: LinearGradient(colors: track),
@@ -217,8 +223,9 @@ class _ColorSheetState extends State<_ColorSheet> {
   Widget build(BuildContext context) {
     final t = FxTokens.of(context);
     final c = _hsv.toColor();
+    final current = _hexOf(c);
     return Padding(
-      padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 16.h + MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 16.h),
       child: SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -226,8 +233,9 @@ class _ColorSheetState extends State<_ColorSheet> {
           children: [
             Row(
               children: [
+                Text('Màu cho ', style: t.body),
                 Container(
-                  padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 8.h),
+                  padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
                   decoration: BoxDecoration(
                     color: c,
                     borderRadius: BorderRadius.circular(8.r),
@@ -238,46 +246,59 @@ class _ColorSheetState extends State<_ColorSheet> {
                     style: t.h3.copyWith(color: c.computeLuminance() > 0.45 ? const Color(0xFF111827) : Colors.white),
                   ),
                 ),
-                SizedBox(width: 12.w),
-                Expanded(
-                  child: TextField(
-                    controller: _hex,
-                    decoration: const InputDecoration(labelText: 'Mã màu', isDense: true, border: OutlineInputBorder()),
-                    onChanged: (v) {
-                      final x = hexColor(v.trim().startsWith('#') ? v.trim() : '#${v.trim()}');
-                      if (x != null) setState(() => _hsv = HSVColor.fromColor(x));
-                    },
-                  ),
-                ),
               ],
             ),
             SizedBox(height: 12.h),
-            _slider('Màu', _hsv.hue, 360, [
-              for (var h = 0; h <= 360; h += 60) HSVColor.fromAHSV(1, h.toDouble(), 1, 1).toColor(),
-            ], (v) => _set(_hsv.withHue(v))),
-            _slider('Đậm', _hsv.saturation, 1, [
-              _hsv.withSaturation(0).toColor(),
-              _hsv.withSaturation(1).toColor(),
-            ], (v) => _set(_hsv.withSaturation(v))),
-            _slider('Sáng', _hsv.value, 1, [Colors.black, _hsv.withValue(1).toColor()], (v) => _set(_hsv.withValue(v))),
-            SizedBox(height: 6.h),
-            Wrap(
-              spacing: 10.w,
-              runSpacing: 10.h,
-              children: [
-                for (final hex in kPumpPresets)
-                  InkWell(
-                    onTap: () => _set(HSVColor.fromColor(hexColor(hex)!)),
-                    child: CircleAvatar(radius: 16.r, backgroundColor: hexColor(hex)),
-                  ),
-              ],
-            ),
-            SizedBox(height: 14.h),
+            // chạm một ô màu là chọn luôn
+            for (final row in kPumpPalette)
+              Padding(
+                padding: EdgeInsets.only(bottom: 6.h),
+                child: Row(
+                  children: [
+                    for (final hex in row)
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () => Navigator.of(context).pop(hex),
+                          child: Container(
+                            height: 30.h,
+                            margin: EdgeInsets.symmetric(horizontal: 2.w),
+                            decoration: BoxDecoration(
+                              color: hexColor(hex),
+                              borderRadius: BorderRadius.circular(6.r),
+                              border: Border.all(color: hex == current ? t.text : t.border, width: hex == current ? 2.5 : 1),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            SizedBox(height: 4.h),
+            if (!_more)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => setState(() => _more = true),
+                  icon: const Icon(Icons.tune_rounded, size: 18),
+                  label: const Text('Màu khác'),
+                ),
+              )
+            else ...[
+              _slider('Màu', _hsv.hue, 360, [
+                for (var h = 0; h <= 360; h += 60) HSVColor.fromAHSV(1, h.toDouble(), 1, 1).toColor(),
+              ], (v) => _set(_hsv.withHue(v))),
+              _slider('Đậm', _hsv.saturation, 1, [
+                _hsv.withSaturation(0).toColor(),
+                _hsv.withSaturation(1).toColor(),
+              ], (v) => _set(_hsv.withSaturation(v))),
+              _slider('Sáng', _hsv.value, 1, [Colors.black, _hsv.withValue(1).toColor()], (v) => _set(_hsv.withValue(v))),
+            ],
+            SizedBox(height: 8.h),
             Row(
               children: [
                 TextButton(onPressed: () => Navigator.of(context).pop(''), child: const Text('Bỏ màu')),
                 const Spacer(),
-                FilledButton(onPressed: () => Navigator.of(context).pop(_hexOf(_hsv.toColor())), child: const Text('Chọn')),
+                if (_more) FilledButton(onPressed: () => Navigator.of(context).pop(current), child: const Text('Chọn')),
               ],
             ),
           ],
