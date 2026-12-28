@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import 'package:nguyenanh/core/ui_v2/fx_tokens.dart';
 import 'package:nguyenanh/features/sales/data/sales_models.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_pump_alts.dart';
 
 const _blue = Color(0xFF0B5394);
 const _red = Color(0xFFCC0000);
@@ -34,6 +35,7 @@ class _Col {
   final TextAlign align;
   final String Function(SalesOrder o, int? index) text;
   final Color? Function(SalesOrder o)? tone;
+  final ({Color bg, Color fg})? Function(SalesOrder o)? fill;
   const _Col(
     this.title,
     this.w,
@@ -43,6 +45,7 @@ class _Col {
     this.pale = false,
     this.align = TextAlign.left,
     this.tone,
+    this.fill,
   });
 }
 
@@ -53,6 +56,7 @@ class SalesSheetTable extends StatelessWidget {
   final bool showHidden;
   final bool showClosed;
   final bool canSeePrice;
+  final Map<String, String> pumpColors;
   final ValueChanged<SalesOrder> onTap;
   const SalesSheetTable({
     super.key,
@@ -61,20 +65,28 @@ class SalesSheetTable extends StatelessWidget {
     this.showHidden = false,
     this.showClosed = false,
     this.canSeePrice = false,
+    this.pumpColors = const {},
   });
 
   static String _num(double? v) => v == null ? '' : NumberFormat('#,##0.##', 'vi_VN').format(v);
 
   List<_Col> get _left => [
     _Col('TT', 32, (o, i) => i == null ? '' : '$i', align: TextAlign.center),
-    _Col('Giờ', 50, (o, i) => _time(o.pourTime), align: TextAlign.center),
+    _Col(
+      'Giờ',
+      50,
+      (o, i) => ['new', 'proposed'].contains(o.status) && o.proposedAlts.isNotEmpty
+          ? '${_time(o.pourTime)}\n/${altsLabel(o.proposedAlts, o.pourDate)}'
+          : _time(o.pourTime),
+      align: TextAlign.center,
+    ),
     _Col('Khách hàng', 132, (o, i) => o.customerName),
   ];
 
   List<_Col> get _right {
     final all = <_Col>[
       _Col('Mã đơn', 96, (o, i) => o.code, head: _red, hidden: true, pale: true),
-      _Col('Bơm', 70, (o, i) => o.pumpLabel, align: TextAlign.center),
+      _Col('Bơm', 70, (o, i) => pumpCellText(o), align: TextAlign.center, fill: (o) => pumpTone(pumpColors, pumpCellText(o))),
       _Col('Mã KH', 64, (o, i) => o.customerCode, head: _red, hidden: true, pale: true),
       _Col('Thầu', 90, (o, i) => o.contractor ?? '', head: _red, hidden: true, pale: true),
       _Col('Xã phường', 90, (o, i) => o.ward ?? '', head: _red, hidden: true, pale: true),
@@ -142,6 +154,7 @@ class SalesSheetTable extends StatelessWidget {
 
     Widget cell(_Col c, SalesOrder o, int? index, bool muted) {
       final tone = c.tone?.call(o);
+      final fill = c.fill?.call(o);
       return Container(
         width: c.w,
         height: _rowH,
@@ -152,7 +165,7 @@ class SalesSheetTable extends StatelessWidget {
             : Alignment.centerLeft,
         padding: const EdgeInsets.symmetric(horizontal: 4),
         decoration: BoxDecoration(
-          color: c.pale ? _paleRed.withValues(alpha: 0.6) : t.card,
+          color: fill?.bg ?? (c.pale ? _paleRed.withValues(alpha: 0.6) : t.card),
           border: Border.all(color: _line, width: 0.5),
         ),
         child: Text(
@@ -163,7 +176,7 @@ class SalesSheetTable extends StatelessWidget {
           style: TextStyle(
             fontSize: 12,
             height: 1.25,
-            color: tone ?? t.text,
+            color: fill?.fg ?? tone ?? t.text,
             fontWeight: tone != null ? FontWeight.w700 : FontWeight.w400,
             decoration: muted && c.title == 'Khách hàng' ? TextDecoration.lineThrough : null,
           ),
@@ -256,6 +269,7 @@ class SalesSheetFullPage extends StatefulWidget {
   final bool showHidden;
   final bool showClosed;
   final bool canSeePrice;
+  final Map<String, String> pumpColors;
   const SalesSheetFullPage({
     super.key,
     required this.title,
@@ -264,6 +278,7 @@ class SalesSheetFullPage extends StatefulWidget {
     this.showHidden = false,
     this.showClosed = false,
     this.canSeePrice = false,
+    this.pumpColors = const {},
   });
 
   @override
@@ -330,6 +345,7 @@ class _SalesSheetFullPageState extends State<SalesSheetFullPage> {
                     showHidden: _hidden,
                     showClosed: widget.showClosed,
                     canSeePrice: widget.canSeePrice,
+                    pumpColors: widget.pumpColors,
                     onTap: (o) async {
                       await widget.onTap(o);
                       await _reload();

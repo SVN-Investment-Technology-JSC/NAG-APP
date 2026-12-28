@@ -5,6 +5,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:nguyenanh/core/ui_v2/fx_tokens.dart';
 import 'package:nguyenanh/features/sales/data/sales_models.dart';
 import 'package:nguyenanh/features/sales/data/sales_service.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_pump_alts.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_ui.dart';
 
 /// Order actions of the flow (bottom sheets). Each returns the updated order, or null when cancelled / failed
@@ -186,6 +187,7 @@ final _api = SalesService.instance;
 Future<SalesOrder?> salesPropose(BuildContext context, SalesOrder o) {
   var date = parseYmd(o.pourDate);
   String? time = o.proposedTime ?? o.approvedTime;
+  final alts = [...o.proposedAlts];
   final note = TextEditingController();
   return SalesSheet.show(
     context,
@@ -212,11 +214,13 @@ Future<SalesOrder?> salesPropose(BuildContext context, SalesOrder o) {
             if (t != null) set(() => time = _hhmm(t));
           },
         ),
+        AltSlotsField(slots: alts, mainDate: () => date),
         salesTextField(note, 'Ghi chú', maxLines: 3),
       ],
       onSubmit: () => _api.propose(o.id, {
         'pour_date': ymd(date),
         'proposed_time': time,
+        'proposed_alts': altsJson(alts),
         if (note.text.trim().isNotEmpty) 'note': note.text.trim(),
         'version': o.version,
       }),
@@ -238,7 +242,21 @@ Future<SalesOrder?> salesApprove(BuildContext context, SalesOrder o) {
         if (o.proposedTime != null)
           Padding(
             padding: EdgeInsets.only(bottom: 10.h),
-            child: Text('Thị trường đề xuất: ${o.proposedTime} ${ddmm(o.pourDate)}', style: FxTokens.of(ctx).small),
+            child: Wrap(
+              spacing: 8.w,
+              runSpacing: 6.h,
+              children: [
+                for (final x in [(date: o.pourDate, time: o.proposedTime!), ...o.proposedAlts])
+                  ChoiceChip(
+                    label: Text('${ddmm(x.date)} ${x.time}'),
+                    selected: ymd(date) == x.date && time == x.time,
+                    onSelected: (_) => set(() {
+                      date = parseYmd(x.date);
+                      time = x.time;
+                    }),
+                  ),
+              ],
+            ),
           ),
         SalesPickField(
           label: 'Ngày đổ',

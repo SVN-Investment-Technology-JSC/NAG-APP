@@ -13,6 +13,7 @@ import 'package:nguyenanh/features/sales/data/sales_signals.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_actions.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_order_detail_page.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_order_form_page.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_pump_alts.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_sheet_table.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_ui.dart';
 
@@ -336,6 +337,7 @@ class _SalesDaySheetTabState extends State<SalesDaySheetTab> with AutomaticKeepA
           showHidden: _hidden,
           showClosed: _closed,
           canSeePrice: p.price,
+          pumpColors: _meta?.settings.pumpColors ?? const {},
         ),
       ),
     );
@@ -468,7 +470,14 @@ class _SalesDaySheetTabState extends State<SalesDaySheetTab> with AutomaticKeepA
             else if (s != null && s.items.isEmpty)
               const FxEmpty(icon: Icons.event_busy_rounded, title: 'Chưa có lịch')
             else if (s != null && _table)
-              SalesSheetTable(sheet: s, showHidden: _hidden, showClosed: _closed, canSeePrice: p.price, onTap: _openRow)
+              SalesSheetTable(
+                sheet: s,
+                showHidden: _hidden,
+                showClosed: _closed,
+                canSeePrice: p.price,
+                pumpColors: _meta?.settings.pumpColors ?? const {},
+                onTap: _openRow,
+              )
             else if (s != null) ...[
               ...s.firm.asMap().entries.map((e) => _row(t, e.value, e.key + 1)),
               _total(t, s),
@@ -709,7 +718,21 @@ class _SalesDaySheetTabState extends State<SalesDaySheetTab> with AutomaticKeepA
                     Text(o.pourTime == null ? 'Chưa có giờ' : timeText(o.pourTime), style: t.num(15.sp, color: t.ink(tone))),
                     SizedBox(width: 8.w),
                     Expanded(
-                      child: Text(o.pumpLabel, style: small, overflow: TextOverflow.ellipsis),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          padding: EdgeInsets.symmetric(horizontal: 4.w),
+                          decoration: BoxDecoration(
+                            color: pumpTone(_meta?.settings.pumpColors ?? const {}, pumpCellText(o))?.bg,
+                            borderRadius: BorderRadius.circular(4.r),
+                          ),
+                          child: Text(
+                            pumpCellText(o),
+                            style: small.copyWith(color: pumpTone(_meta?.settings.pumpColors ?? const {}, pumpCellText(o))?.fg),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
                     ),
                     Text(fmtM3(want), style: t.h3.copyWith(color: o.confirmedVolume == null ? t.textMuted : null)),
                   ],

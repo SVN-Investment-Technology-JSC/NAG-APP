@@ -10,6 +10,7 @@ import 'package:nguyenanh/core/ui_v2/fx_ui.dart';
 import 'package:nguyenanh/features/sales/data/sales_models.dart';
 import 'package:nguyenanh/features/sales/data/sales_service.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_actions.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_pump_alts.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_ui.dart';
 
 /// "Nhận lịch đổ" (new order) and "Sửa đơn". Same rules as the web form:
@@ -47,6 +48,7 @@ class _SalesOrderFormPageState extends State<SalesOrderFormPage> {
   late DateTime _date;
   String? _time;
   bool _approveNow = false;
+  final List<({String date, String time})> _alts = [];
 
   // concrete
   final _grade = TextEditingController();
@@ -88,6 +90,7 @@ class _SalesOrderFormPageState extends State<SalesOrderFormPage> {
     if (o != null) {
       _date = parseYmd(o.pourDate);
       _time = _afterConfirm ? (o.approvedTime ?? o.proposedTime) : (o.status == 'approved' ? o.approvedTime : o.proposedTime);
+      _alts.addAll(o.proposedAlts);
       _customer = CustomerOption(o.customerId, o.customerType, o.customerName, o.customerPhone, const []);
       _siteId = o.siteId;
       _grade.text = o.grade;
@@ -213,6 +216,7 @@ class _SalesOrderFormPageState extends State<SalesOrderFormPage> {
           ...body,
           'pour_date': day,
           'proposed_time': (p.propose || p.approve) ? _time : null,
+          if (_time != null && !_approveNow) 'proposed_alts': altsJson(_alts),
           'approve_now': _approveNow,
         });
         if (mounted) showSalesSnack(context, 'Đã nhận lịch ${saved.code}');
@@ -227,6 +231,7 @@ class _SalesOrderFormPageState extends State<SalesOrderFormPage> {
         } else if (!_approved && (p.propose || p.approve)) {
           patch['pour_date'] = day;
           patch['proposed_time'] = _time;
+          patch['proposed_alts'] = _time == null ? null : altsJson(_alts);
         }
         saved = await _api.updateOrder(_o!.id, patch);
         if (mounted) showSalesSnack(context, 'Đã lưu');
@@ -390,6 +395,8 @@ class _SalesOrderFormPageState extends State<SalesOrderFormPage> {
             alignment: Alignment.centerLeft,
             child: TextButton(onPressed: () => setState(() => _time = null), child: const Text('Bỏ giờ')),
           ),
+        if (_time != null && _canPickTime && !_afterConfirm && !_approved && !_approveNow)
+          AltSlotsField(slots: _alts, mainDate: () => _date),
         if (!_editing && p.approve)
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
@@ -399,7 +406,6 @@ class _SalesOrderFormPageState extends State<SalesOrderFormPage> {
             value: _approveNow,
             onChanged: _time == null ? null : (v) => setState(() => _approveNow = v ?? false),
           ),
-        if (_editing && _approved) Text('Đổi giờ: dùng nút Đổi giờ', style: t.small),
       ];
 
   Widget _suggest(TextEditingController c, String label, List<String> options) => Padding(

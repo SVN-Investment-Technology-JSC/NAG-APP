@@ -12,6 +12,7 @@ import 'package:nguyenanh/features/sales/presentation/sales_extra.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_mixing.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_order_detail_page.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_production_tab.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_pump_alts.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_ui.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_workflow.dart';
 
@@ -124,6 +125,8 @@ Future<void> showSalesSettings(BuildContext context) async {
   final ages = TextEditingController(text: s.strengthAges.join(', '));
   final pumps = TextEditingController(text: s.pumpOptions.join(', '));
   List<String> split(String v) => v.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+  final colors = Map<String, String>.from(s.pumpColors);
+  final pumpNames = {...s.pumpOptions, ...meta.pumps.map((v) => v.name ?? '').where((n) => n.isNotEmpty), ...colors.keys}.toList();
   final digits = [FilteringTextInputFormatter.digitsOnly];
 
   await showModalBottomSheet<void>(
@@ -141,6 +144,7 @@ Future<void> showSalesSettings(BuildContext context) async {
         salesTextField(items, 'Hạng mục', maxLines: 2),
         salesTextField(ages, 'R (lịch ngày)', maxLines: 2),
         salesTextField(pumps, 'Bơm (lịch ngày)', maxLines: 2),
+        PumpColorsField(names: pumpNames, colors: colors),
       ],
       onSave: () => SalesService.instance.updateSettings(SalesSettings(
         confirmLeadMinutes: int.tryParse(lead.text) ?? s.confirmLeadMinutes,
@@ -151,6 +155,7 @@ Future<void> showSalesSettings(BuildContext context) async {
         pourItems: split(items.text),
         strengthAges: split(ages.text),
         pumpOptions: split(pumps.text),
+        pumpColors: colors,
       )),
     ),
   );

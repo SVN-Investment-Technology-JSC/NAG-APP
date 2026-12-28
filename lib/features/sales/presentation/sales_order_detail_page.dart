@@ -11,6 +11,7 @@ import 'package:nguyenanh/features/sales/presentation/sales_actions.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_mixing.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_extra.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_order_form_page.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_pump_alts.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_ui.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_workflow.dart';
 
@@ -268,6 +269,7 @@ class _SalesOrderDetailPageState extends State<SalesOrderDetailPage> {
         child: Column(children: [
           SalesInfoRow('Ngày đổ', dayLabel(o.pourDate)),
           SalesInfoRow('Giờ đề xuất', o.proposedTime),
+          if (o.proposedAlts.isNotEmpty && o.approvedTime == null) SalesInfoRow('Hoặc', altsLabel(o.proposedAlts, o.pourDate)),
           SalesInfoRow('Giờ duyệt', o.approvedTime),
           if (o.confirmDeadline != null) SalesInfoRow('Hạn chốt KL', fmtDateTime(o.confirmDeadline)),
           SalesInfoRow('Mác', [[o.grade, o.strengthAge].whereType<String>().join(' '), if (o.slump != null) 'sụt ${o.slump}'].join(' · ')),

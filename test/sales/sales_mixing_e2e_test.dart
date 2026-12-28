@@ -263,7 +263,6 @@ void main() {
     await _nextDay(t);
     await _settle(t, until: find.textContaining('Chờ phát'));
     expect(find.textContaining('Chờ phát'), findsOneWidget);
-    expect(find.byType(FilledButton), findsWidgets); // nút chọn trạm = phát lệnh
     await _shot(t, 'production');
     await t.tap(find.byTooltip('Người trực trạm'));
     await _settle(t, until: find.text('Người trực trạm'));

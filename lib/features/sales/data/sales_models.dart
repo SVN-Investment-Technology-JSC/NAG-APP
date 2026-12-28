@@ -18,6 +18,8 @@ class SalesSettings {
   final List<String> pourItems;
   final List<String> strengthAges;
   final List<String> pumpOptions;
+  /// Màu ô Bơm theo tên: {'B1': '#FFFF00'}.
+  final Map<String, String> pumpColors;
 
   const SalesSettings({
     this.confirmLeadMinutes = 120,
@@ -28,6 +30,7 @@ class SalesSettings {
     this.pourItems = const [],
     this.strengthAges = const ['R3', 'R7', 'R14', 'R28'],
     this.pumpOptions = const ['Xả', 'Bơm cần', 'Bơm tĩnh'],
+    this.pumpColors = const {},
   });
 
   factory SalesSettings.fromJson(Map<String, dynamic> j) => SalesSettings(
@@ -39,6 +42,9 @@ class SalesSettings {
         pourItems: _strings(j['pour_items']),
         strengthAges: j['strength_ages'] is List ? _strings(j['strength_ages']) : const ['R3', 'R7', 'R14', 'R28'],
         pumpOptions: j['pump_options'] is List ? _strings(j['pump_options']) : const ['Xả', 'Bơm cần', 'Bơm tĩnh'],
+        pumpColors: j['pump_colors'] is Map
+            ? (j['pump_colors'] as Map).map((k, v) => MapEntry(k.toString(), v.toString()))
+            : const {},
       );
 
   Map<String, dynamic> toJson() => {
@@ -50,6 +56,7 @@ class SalesSettings {
         'pour_items': pourItems,
         'strength_ages': strengthAges,
         'pump_options': pumpOptions,
+        'pump_colors': pumpColors,
       };
 }
 
@@ -504,6 +511,12 @@ class SalesOrder {
   DateTime? get mixDoneAt => _t(raw['mix_done_at']);
   String? get mixDoneByName => _s(raw['mix_done_by_name']);
   String? get completedByName => _s(raw['completed_by_name']);
+
+  /// Other time / day options thị trường offered besides the main one.
+  List<({String date, String time})> get proposedAlts => _list(raw['proposed_alts'])
+      .map((m) => (date: m['date']?.toString() ?? '', time: m['time']?.toString() ?? ''))
+      .where((x) => x.date.isNotEmpty && x.time.isNotEmpty)
+      .toList();
 
   /// Thay đổi sau khi phát lệnh trộn ("KL: 5 → 6").
   List<String> get mixChanges => _strings(raw['mix_changes']);
