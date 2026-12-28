@@ -44,27 +44,9 @@ class _PumpColorsFieldState extends State<PumpColorsField> {
   Future<void> _pick(String name) async {
     final picked = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
       showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 16.h),
-          child: Wrap(
-            spacing: 12.w,
-            runSpacing: 12.h,
-            children: [
-              for (final hex in kPumpPresets)
-                InkWell(
-                  onTap: () => Navigator.of(ctx).pop(hex),
-                  child: CircleAvatar(radius: 20.r, backgroundColor: hexColor(hex)),
-                ),
-              InkWell(
-                onTap: () => Navigator.of(ctx).pop(''),
-                child: CircleAvatar(radius: 20.r, child: const Icon(Icons.block_rounded)),
-              ),
-            ],
-          ),
-        ),
-      ),
+      builder: (ctx) => _ColorSheet(name: name, initial: widget.colors[name]),
     );
     if (picked == null) return;
     setState(() => picked.isEmpty ? widget.colors.remove(name) : widget.colors[name] = picked);
@@ -170,3 +152,137 @@ class _AltSlotsFieldState extends State<AltSlotsField> {
 }
 
 List<Map<String, String>> altsJson(List<({String date, String time})> slots) => slots.map((x) => {'date': x.date, 'time': x.time}).toList();
+
+String _hexOf(Color c) =>
+    '#${(c.r * 255).round().toRadixString(16).padLeft(2, '0')}${(c.g * 255).round().toRadixString(16).padLeft(2, '0')}${(c.b * 255).round().toRadixString(16).padLeft(2, '0')}'
+        .toUpperCase();
+
+/// Free colour choice: hue / saturation / brightness sliders, a hex code, quick presets. Pops the hex, '' = no colour.
+class _ColorSheet extends StatefulWidget {
+  final String name;
+  final String? initial;
+  const _ColorSheet({required this.name, this.initial});
+  @override
+  State<_ColorSheet> createState() => _ColorSheetState();
+}
+
+class _ColorSheetState extends State<_ColorSheet> {
+  late HSVColor _hsv = HSVColor.fromColor(hexColor(widget.initial) ?? const Color(0xFFFFFF00));
+  late final _hex = TextEditingController(text: _hexOf(_hsv.toColor()));
+
+  void _set(HSVColor v) => setState(() {
+    _hsv = v;
+    _hex.text = _hexOf(v.toColor());
+  });
+
+  Widget _slider(String label, double value, double max, List<Color> track, ValueChanged<double> onChanged) {
+    final t = FxTokens.of(context);
+    return Padding(
+      padding: EdgeInsets.only(bottom: 6.h),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 64.w,
+            child: Text(label, style: t.small),
+          ),
+          Expanded(
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Container(
+                  height: 10.h,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(6.r),
+                    gradient: LinearGradient(colors: track),
+                  ),
+                ),
+                SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    trackHeight: 0,
+                    activeTrackColor: Colors.transparent,
+                    inactiveTrackColor: Colors.transparent,
+                    thumbColor: Colors.white,
+                  ),
+                  child: Slider(value: value, max: max, onChanged: onChanged),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = FxTokens.of(context);
+    final c = _hsv.toColor();
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 16.h + MediaQuery.of(context).viewInsets.bottom),
+      child: SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 8.h),
+                  decoration: BoxDecoration(
+                    color: c,
+                    borderRadius: BorderRadius.circular(8.r),
+                    border: Border.all(color: t.border),
+                  ),
+                  child: Text(
+                    widget.name,
+                    style: t.h3.copyWith(color: c.computeLuminance() > 0.45 ? const Color(0xFF111827) : Colors.white),
+                  ),
+                ),
+                SizedBox(width: 12.w),
+                Expanded(
+                  child: TextField(
+                    controller: _hex,
+                    decoration: const InputDecoration(labelText: 'Mã màu', isDense: true, border: OutlineInputBorder()),
+                    onChanged: (v) {
+                      final x = hexColor(v.trim().startsWith('#') ? v.trim() : '#${v.trim()}');
+                      if (x != null) setState(() => _hsv = HSVColor.fromColor(x));
+                    },
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: 12.h),
+            _slider('Màu', _hsv.hue, 360, [
+              for (var h = 0; h <= 360; h += 60) HSVColor.fromAHSV(1, h.toDouble(), 1, 1).toColor(),
+            ], (v) => _set(_hsv.withHue(v))),
+            _slider('Đậm', _hsv.saturation, 1, [
+              _hsv.withSaturation(0).toColor(),
+              _hsv.withSaturation(1).toColor(),
+            ], (v) => _set(_hsv.withSaturation(v))),
+            _slider('Sáng', _hsv.value, 1, [Colors.black, _hsv.withValue(1).toColor()], (v) => _set(_hsv.withValue(v))),
+            SizedBox(height: 6.h),
+            Wrap(
+              spacing: 10.w,
+              runSpacing: 10.h,
+              children: [
+                for (final hex in kPumpPresets)
+                  InkWell(
+                    onTap: () => _set(HSVColor.fromColor(hexColor(hex)!)),
+                    child: CircleAvatar(radius: 16.r, backgroundColor: hexColor(hex)),
+                  ),
+              ],
+            ),
+            SizedBox(height: 14.h),
+            Row(
+              children: [
+                TextButton(onPressed: () => Navigator.of(context).pop(''), child: const Text('Bỏ màu')),
+                const Spacer(),
+                FilledButton(onPressed: () => Navigator.of(context).pop(_hexOf(_hsv.toColor())), child: const Text('Chọn')),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
