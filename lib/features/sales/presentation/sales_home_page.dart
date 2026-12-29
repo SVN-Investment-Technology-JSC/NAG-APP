@@ -121,7 +121,6 @@ Future<void> showSalesSettings(BuildContext context) async {
   final cap = TextEditingController(text: fmtNum(s.mixerCapacityM3));
   final grades = TextEditingController(text: s.grades.join(', '));
   final slumps = TextEditingController(text: s.slumps.join(', '));
-  final items = TextEditingController(text: s.pourItems.join(', '));
   final ages = TextEditingController(text: s.strengthAges.join(', '));
   final pumps = TextEditingController(text: s.pumpOptions.join(', '));
   List<String> split(String v) => v.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
@@ -141,7 +140,6 @@ Future<void> showSalesSettings(BuildContext context) async {
         salesTextField(cap, 'Sức chở xe trộn (m³)', keyboard: const TextInputType.numberWithOptions(decimal: true)),
         salesTextField(grades, 'Mác (cách nhau dấu phẩy)', maxLines: 2),
         salesTextField(slumps, 'Độ sụt', maxLines: 2),
-        salesTextField(items, 'Hạng mục', maxLines: 2),
         salesTextField(ages, 'R (lịch ngày)', maxLines: 2),
         salesTextField(pumps, 'Bơm (lịch ngày)', maxLines: 2),
         PumpColorsField(names: pumpNames, colors: colors),
@@ -152,7 +150,7 @@ Future<void> showSalesSettings(BuildContext context) async {
         mixerCapacityM3: parseVolume(cap.text) ?? s.mixerCapacityM3,
         grades: split(grades.text),
         slumps: split(slumps.text),
-        pourItems: split(items.text),
+        pourItems: s.pourItems,
         strengthAges: split(ages.text),
         pumpOptions: split(pumps.text),
         pumpColors: colors,

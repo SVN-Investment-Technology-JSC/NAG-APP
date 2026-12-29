@@ -441,7 +441,7 @@ class _SalesOrderFormPageState extends State<SalesOrderFormPage> {
       _suggest(_grade, 'Mác', s.grades),
       _suggest(_age, 'R', s.strengthAges),
       _suggest(_slump, 'Độ sụt', s.slumps),
-      _suggest(_item, 'Hạng mục', s.pourItems),
+      salesTextField(_item, 'Cấu kiện'),
       if (_afterConfirm)
         salesTextField(_confirmed, 'KL chốt (m³)', keyboard: const TextInputType.numberWithOptions(decimal: true))
       else

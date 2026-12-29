@@ -260,7 +260,42 @@ class OrderLogChange {
   final String label;
   final dynamic from;
   final dynamic to;
-  const OrderLogChange(this.label, this.from, this.to);
+  final String field;
+  const OrderLogChange(this.label, this.from, this.to, {this.field = ''});
+}
+
+/// Tên trên lịch sử = tên cột của bảng lịch đổ.
+const _logLabel = {
+  'pour_item': 'Cấu kiện',
+  'qc_note': 'Cấp phối',
+  'actual_volume': 'KL chốt cuối',
+  'market_user_id': 'Thị trường',
+  'slump': 'Sụt',
+  'proposed_alts': 'Giờ khác',
+};
+const _timeFields = {'proposed_time', 'approved_time', 'mix_time', 'proposed_alts'};
+
+/// "05:00" → "5h", "07:30" → "7h30", như trên bảng.
+String logHours(String s) => s.replaceAllMapped(RegExp(r'\b0?(\d{1,2}):(\d{2})\b'), (m) {
+      final h = int.parse(m[1]!);
+      return m[2] == '00' ? '${h}h' : '${h}h${m[2]}';
+    });
+
+/// Lịch sử dễ đọc: bỏ dòng tự suy ra (chọn B1 → "Loại bơm"), bỏ "Giờ duyệt → trống" khi đề xuất lại, giờ viết 7h30.
+List<OrderLogChange> _readable(String action, List<Map<String, dynamic>> raw) {
+  final fields = raw.map((c) => c['field']?.toString() ?? '').toSet();
+  dynamic hours(String f, dynamic v) => _timeFields.contains(f) && v is String ? logHours(v) : v;
+  return [
+    for (final c in raw)
+      if (!(fields.contains('pump_option') && (c['field'] == 'pump_type' || c['field'] == 'pump_length_m')) &&
+          !((action == 'propose' || action == 'reopen') && c['field'] == 'approved_time' && c['to'] == null))
+        OrderLogChange(
+          _logLabel[c['field']] ?? c['label']?.toString() ?? c['field']?.toString() ?? '',
+          hours(c['field']?.toString() ?? '', c['from']),
+          hours(c['field']?.toString() ?? '', c['to']),
+          field: c['field']?.toString() ?? '',
+        ),
+  ];
 }
 
 class OrderLog {
@@ -289,10 +324,10 @@ class OrderLog {
         action: j['action']?.toString() ?? '',
         fromStatus: _s(j['from_status']),
         toStatus: _s(j['to_status']),
-        changes: _list(j['changes'])
-            .map((c) => OrderLogChange(c['label']?.toString() ?? c['field']?.toString() ?? '', c['from'], c['to']))
-            .toList(),
-        reason: _s(j['reason']),
+        changes: _readable(j['action']?.toString() ?? '', _list(j['changes'])),
+        reason: _s(j['reason']) == null
+            ? null
+            : logHours(_s(j['reason'])!).replaceFirst(RegExp(r'^Chọn lựa chọn '), 'Chọn giờ '),
         createdAt: DateTime.tryParse(j['created_at']?.toString() ?? '')?.toLocal(),
         userName: _s(j['user_name']),
       );
@@ -522,6 +557,10 @@ class SalesOrder {
   List<String> get mixChanges => _strings(raw['mix_changes']);
 
   bool get isFirm => const ['confirmed', 'in_progress', 'completed'].contains(status);
+  /// Đã đặt lịch (KD duyệt giờ trở đi): trên dòng TỔNG, có số TT; chưa chốt KL thì ô Giờ đỏ.
+  bool get isBooked => status == 'approved' || isFirm;
+  /// Chờ duyệt giờ: dưới dòng TỔNG.
+  bool get isWaiting => const ['new', 'proposed'].contains(status);
   bool get isOpen => const ['new', 'proposed', 'approved'].contains(status);
   bool get isAfterConfirm => const ['confirmed', 'in_progress'].contains(status);
 }
@@ -566,8 +605,11 @@ class DaySheet {
   }
 
   List<SalesOrder> get firm => items.where((o) => o.isFirm).toList();
+  List<SalesOrder> get booked => items.where((o) => o.isBooked).toList();
+  List<SalesOrder> get waiting => items.where((o) => o.isWaiting).toList();
+  double get bookedM3 => booked.fold(0, (t, o) => t + (o.volume ?? 0));
   List<SalesOrder> get open => items.where((o) => o.isOpen).toList();
-  List<SalesOrder> get closed => items.where((o) => !o.isFirm && !o.isOpen).toList();
+  List<SalesOrder> get closed => items.where((o) => !o.isBooked && !o.isWaiting).toList();
 }
 
 class MixingStation {

@@ -101,10 +101,10 @@ class _SalesOrderDetailPageState extends State<SalesOrderDetailPage> {
       a.add(_Action(o.mixIssuedAt == null ? 'Phát lệnh trộn' : 'Đổi trạm / phát lại', Icons.send_rounded, () => salesMixIssue(context, o, meta),
           primary: o.mixIssuedAt == null || o.mixChanges.isNotEmpty));
     }
-    // QLCL
-    if (p.qc && ['new', 'proposed', 'approved', 'confirmed', 'in_progress'].contains(st)) {
+    // QLCL, hoặc kinh doanh ghi theo yêu cầu điều chỉnh của khách
+    if ((p.qc || p.update) && ['new', 'proposed', 'approved', 'confirmed', 'in_progress'].contains(st)) {
       final f = sheetFields(o, p, meta).firstWhere((x) => x.field == 'qc_note');
-      a.add(_Action('Ghi chú cấp phối', Icons.science_outlined, () => salesEditCell(context, o, f, meta)));
+      a.add(_Action('Cấp phối', Icons.science_outlined, () => salesEditCell(context, o, f, meta)));
     }
     if (p.operate && ['confirmed', 'in_progress'].contains(st) && !(p.operateMixing && o.mixIssuedAt != null)) {
       a.add(_Action('Hoàn thành', Icons.flag_rounded, () => salesComplete(context, o)));
@@ -273,7 +273,7 @@ class _SalesOrderDetailPageState extends State<SalesOrderDetailPage> {
           SalesInfoRow('Giờ duyệt', o.approvedTime),
           if (o.confirmDeadline != null) SalesInfoRow('Hạn chốt KL', fmtDateTime(o.confirmDeadline)),
           SalesInfoRow('Mác', [[o.grade, o.strengthAge].whereType<String>().join(' '), if (o.slump != null) 'sụt ${o.slump}'].join(' · ')),
-          SalesInfoRow('Hạng mục', o.pourItem),
+          SalesInfoRow('Cấu kiện', o.pourItem),
           SalesInfoRow('KL dự kiến', fmtM3(o.estVolume)),
           SalesInfoRow('KL chốt', fmtM3(o.confirmedVolume)),
           if (o.actualVolume != null || (o.actual?.m3 ?? 0) > 0)
@@ -296,7 +296,7 @@ class _SalesOrderDetailPageState extends State<SalesOrderDetailPage> {
           if (o.note != null) SalesInfoRow('Ghi chú', o.note),
           if (o.productionNote != null) SalesInfoRow('Ghi chú SX', o.productionNote),
           if (o.qcNote != null)
-            SalesInfoRow('Ghi chú cấp phối', o.qcNote,
+            SalesInfoRow('Cấp phối', o.qcNote,
                 child: Text(o.qcNote!, style: t.body.copyWith(color: FxTokens.red, fontWeight: FontWeight.w700))),
           if (o.mixIssuedAt != null)
             SalesInfoRow(

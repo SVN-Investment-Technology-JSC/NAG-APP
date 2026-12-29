@@ -127,17 +127,10 @@ List<SheetField> sheetFields(SalesOrder o, SalesPerms p, SalesMeta? meta) {
       canEdit: (planning && p.update) || (after && p.editConfirmed),
     ),
     SheetField('market_user_id', 'TT', o.marketUserName ?? '', SheetKind.user, current: o.marketUserId, canEdit: kd),
-    SheetField(
-      'pour_item',
-      'Cấu kiện',
-      o.pourItem ?? '',
-      SheetKind.choice,
-      options: withCurrent(s.pourItems, o.pourItem),
-      current: o.pourItem,
-      canEdit: kd,
-    ),
+    SheetField('pour_item', 'Cấu kiện', o.pourItem ?? '', SheetKind.text, current: o.pourItem, canEdit: kd),
     SheetField('note', 'Ghi chú', o.note ?? '', SheetKind.text, current: o.note, canEdit: kd),
-    SheetField('qc_note', 'Ghi chú cấp phối', o.qcNote ?? '', SheetKind.text, current: o.qcNote, canEdit: p.qc && (planning || after)),
+    // QLCL, hoặc kinh doanh ghi theo yêu cầu điều chỉnh của khách
+    SheetField('qc_note', 'Cấp phối', o.qcNote ?? '', SheetKind.text, current: o.qcNote, canEdit: (p.qc || p.update) && (planning || after)),
     SheetField('casting_sample', 'Đúc mẫu', o.castingSample ? 'CÓ' : 'KHÔNG', SheetKind.yesNo, current: o.castingSample, canEdit: kd),
     SheetField('contractor', 'Thầu', o.contractor ?? '', SheetKind.text, current: o.contractor, canEdit: office, hidden: true),
     SheetField('ward', 'Xã phường', o.ward ?? '', SheetKind.text, current: o.ward, canEdit: office, hidden: true),
@@ -318,6 +311,7 @@ class _SalesDaySheetTabState extends State<SalesDaySheetTab> with AutomaticKeepA
   bool _loading = true;
   String? _error;
   bool _hidden = false;
+  bool _final = false; // cột KL chốt cuối, bật / tắt riêng
   bool _closed = false;
   bool _table = true; // bảng theo file mẫu; "Thẻ" cho ai thích
   Timer? _poll;
@@ -335,6 +329,7 @@ class _SalesDaySheetTabState extends State<SalesDaySheetTab> with AutomaticKeepA
           load: () => _api.daySheet(ymd(_day)),
           onTap: _openRow,
           showHidden: _hidden,
+          showFinal: _final,
           showClosed: _closed,
           canSeePrice: p.price,
           pumpColors: _meta?.settings.pumpColors ?? const {},
@@ -473,15 +468,16 @@ class _SalesDaySheetTabState extends State<SalesDaySheetTab> with AutomaticKeepA
               SalesSheetTable(
                 sheet: s,
                 showHidden: _hidden,
+                showFinal: _final,
                 showClosed: _closed,
                 canSeePrice: p.price,
                 pumpColors: _meta?.settings.pumpColors ?? const {},
                 onTap: _openRow,
               )
             else if (s != null) ...[
-              ...s.firm.asMap().entries.map((e) => _row(t, e.value, e.key + 1)),
+              ...s.booked.asMap().entries.map((e) => _row(t, e.value, e.key + 1)),
               _total(t, s),
-              ...s.open.map((o) => _row(t, o, null)),
+              ...s.waiting.map((o) => _row(t, o, null)),
               if (_closed) ...s.closed.map((o) => _row(t, o, null, muted: true)),
             ],
           ],
@@ -491,7 +487,6 @@ class _SalesDaySheetTabState extends State<SalesDaySheetTab> with AutomaticKeepA
   }
 
   Widget _summary(FxTokens t, DaySheet s) {
-    final ok = s.issues.isEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -500,14 +495,6 @@ class _SalesDaySheetTabState extends State<SalesDaySheetTab> with AutomaticKeepA
           runSpacing: 6.h,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            InkWell(
-              onTap: ok ? null : () => _showIssues(s.issues),
-              child: FxPill(
-                label: ok ? 'Dữ liệu hợp lệ' : '${s.issues.length} lỗi dữ liệu',
-                tone: ok ? FxTokens.green : FxTokens.red,
-                icon: ok ? Icons.check_circle_rounded : Icons.warning_amber_rounded,
-              ),
-            ),
             if (s.qcMissing > 0) FxPill(label: '${s.qcMissing} chờ QLCL', tone: FxTokens.red),
             if (s.notIssued > 0) FxPill(label: '${s.notIssued} chưa phát lệnh', tone: FxTokens.amber),
           ],
@@ -534,6 +521,7 @@ class _SalesDaySheetTabState extends State<SalesDaySheetTab> with AutomaticKeepA
                 icon: const Icon(Icons.fullscreen_rounded),
                 onPressed: _fullScreen,
               ),
+            if (_table) _switch(t, 'KL chốt', _final, (v) => setState(() => _final = v)),
             _switch(t, 'Cột ẩn', _hidden, (v) => setState(() => _hidden = v)),
             if (s.closed.isNotEmpty) _switch(t, 'Hoãn / huỷ (${s.closed.length})', _closed, (v) => setState(() => _closed = v)),
           ],
@@ -556,32 +544,6 @@ class _SalesDaySheetTabState extends State<SalesDaySheetTab> with AutomaticKeepA
     ),
   );
 
-  void _showIssues(List<String> issues) {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) {
-        final t = FxTokens.of(ctx);
-        return SafeArea(
-          child: ListView(
-            shrinkWrap: true,
-            padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 16.h),
-            children: [
-              Text('Cần xem lại', style: t.h2),
-              SizedBox(height: 8.h),
-              ...issues.map(
-                (x) => Padding(
-                  padding: EdgeInsets.only(bottom: 6.h),
-                  child: Text('• $x', style: t.body),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
   Widget _total(FxTokens t, DaySheet s) => Container(
     margin: EdgeInsets.only(bottom: 8.h),
     padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
@@ -590,12 +552,12 @@ class _SalesDaySheetTabState extends State<SalesDaySheetTab> with AutomaticKeepA
       children: [
         Expanded(
           child: Text(
-            'TỔNG · ${s.firm.length} đơn đã chốt',
+            'TỔNG',
             style: t.h3.copyWith(color: const Color(0xFF0B5394)),
             overflow: TextOverflow.ellipsis,
           ),
         ),
-        Text(fmtM3(s.firmM3), style: t.h3.copyWith(color: const Color(0xFF0B5394))),
+        Text(fmtM3(s.bookedM3), style: t.h3.copyWith(color: const Color(0xFF0B5394))),
         if (s.mixedM3 > 0) Text(' · xuất ${fmtNum(s.mixedM3)}', style: t.small),
       ],
     ),
@@ -715,7 +677,17 @@ class _SalesDaySheetTabState extends State<SalesDaySheetTab> with AutomaticKeepA
                         padding: EdgeInsets.only(right: 6.w),
                         child: SalesStatusPill(o.status),
                       ),
-                    Text(o.pourTime == null ? 'Chưa có giờ' : timeText(o.pourTime), style: t.num(15.sp, color: t.ink(tone))),
+                    // đã đặt lịch, chưa chốt KL: giờ trên nền đỏ như file mẫu
+                    Container(
+                      padding: o.status == 'approved' ? EdgeInsets.symmetric(horizontal: 4.w) : EdgeInsets.zero,
+                      decoration: o.status == 'approved'
+                          ? BoxDecoration(color: const Color(0xFFFF0000), borderRadius: BorderRadius.circular(4.r))
+                          : null,
+                      child: Text(
+                        o.pourTime == null ? 'Chưa có giờ' : timeText(o.pourTime),
+                        style: t.num(15.sp, color: o.status == 'approved' ? Colors.black : t.ink(tone)),
+                      ),
+                    ),
                     SizedBox(width: 8.w),
                     Expanded(
                       child: Align(

@@ -11,6 +11,7 @@ const _red = Color(0xFFCC0000);
 const _gray = Color(0xFF666666);
 const _paleRed = Color(0xFFF4CCCC);
 const _paleBlue = Color(0xFFCFE2F3);
+const _alert = Color(0xFFFF0000); // đã đặt lịch, chưa chốt KL
 const _line = Color(0xFFB7B7B7);
 final _money = NumberFormat('#,##0', 'vi_VN');
 const double _rowH = 46;
@@ -31,6 +32,7 @@ class _Col {
   final double w;
   final Color head;
   final bool hidden;
+  final bool own; // ẩn, có nút bật / tắt riêng (KL chốt cuối)
   final bool pale;
   final TextAlign align;
   final String Function(SalesOrder o, int? index) text;
@@ -42,6 +44,7 @@ class _Col {
     this.text, {
     this.head = _blue,
     this.hidden = false,
+    this.own = false,
     this.pale = false,
     this.align = TextAlign.left,
     this.tone,
@@ -50,10 +53,11 @@ class _Col {
 }
 
 /// "Lịch đổ bê tông" theo file mẫu của chủ đầu tư: TT, giờ, khách hàng đứng yên; các cột còn lại kéo ngang.
-/// Đơn đã chốt → dòng TỔNG → đơn chưa chốt → (hoãn / huỷ). Chạm một dòng để sửa / mở đơn.
+/// Đơn đã đặt lịch (duyệt giờ) → dòng TỔNG → đơn chờ duyệt giờ → (hoãn / huỷ). Chạm một dòng để sửa / mở đơn.
 class SalesSheetTable extends StatelessWidget {
   final DaySheet sheet;
   final bool showHidden;
+  final bool showFinal;
   final bool showClosed;
   final bool canSeePrice;
   final Map<String, String> pumpColors;
@@ -63,6 +67,7 @@ class SalesSheetTable extends StatelessWidget {
     required this.sheet,
     required this.onTap,
     this.showHidden = false,
+    this.showFinal = false,
     this.showClosed = false,
     this.canSeePrice = false,
     this.pumpColors = const {},
@@ -79,6 +84,7 @@ class SalesSheetTable extends StatelessWidget {
           ? '${_time(o.pourTime)}\n/${altsLabel(o.proposedAlts, o.pourDate)}'
           : _time(o.pourTime),
       align: TextAlign.center,
+      fill: (o) => o.status == 'approved' ? (bg: _alert, fg: Colors.black) : null,
     ),
     _Col('Khách hàng', 132, (o, i) => o.customerName),
   ];
@@ -96,7 +102,7 @@ class SalesSheetTable extends StatelessWidget {
       _Col('R', 40, (o, i) => o.strengthAge ?? '', align: TextAlign.center),
       _Col('Sụt', 50, (o, i) => o.slump ?? '', align: TextAlign.center),
       _Col('K lượng', 58, (o, i) => _num(o.volume), align: TextAlign.center),
-      _Col('KL chốt cuối', 64, (o, i) => _num(o.actualVolume), head: _red, hidden: true, pale: true, align: TextAlign.center),
+      _Col('KL chốt cuối', 64, (o, i) => _num(o.actualVolume), hidden: true, own: true, align: TextAlign.center),
       if (canSeePrice)
         _Col(
           'Đơn giá',
@@ -116,17 +122,17 @@ class SalesSheetTable extends StatelessWidget {
       _Col('ĐÚC MẪU', 60, (o, i) => o.castingSample ? 'CÓ' : 'KHÔNG', head: _gray, align: TextAlign.center),
       _Col('Lệnh trộn', 96, (o, i) => mixStateLabel(o)),
     ];
-    return all.where((c) => showHidden || !c.hidden).toList();
+    return all.where((c) => !c.hidden || (c.own ? showFinal : showHidden)).toList();
   }
 
   @override
   Widget build(BuildContext context) {
     final t = FxTokens.of(context);
-    final firm = sheet.firm;
+    final booked = sheet.booked;
     final rows = <(SalesOrder?, int?, bool)>[
-      for (var i = 0; i < firm.length; i++) (firm[i], i + 1, false),
+      for (var i = 0; i < booked.length; i++) (booked[i], i + 1, false),
       (null, null, false), // TỔNG
-      for (final o in sheet.open) (o, null, false),
+      for (final o in sheet.waiting) (o, null, false),
       if (showClosed)
         for (final o in sheet.closed) (o, null, true),
     ];
@@ -198,9 +204,9 @@ class SalesSheetTable extends StatelessWidget {
             ),
             child: Text(
               isLeft
-                  ? (i == cols.length - 1 ? 'TỔNG · ${firm.length} đơn' : '')
+                  ? (i == cols.length - 1 ? 'TỔNG' : '')
                   : i == volIdx
-                  ? _num(sheet.firmM3)
+                  ? _num(sheet.bookedM3)
                   : (cols[i].title == 'TIẾN ĐỘ' && sheet.mixedM3 > 0 ? _num(sheet.mixedM3) : ''),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -267,6 +273,7 @@ class SalesSheetFullPage extends StatefulWidget {
   final Future<DaySheet> Function() load;
   final Future<void> Function(SalesOrder o) onTap;
   final bool showHidden;
+  final bool showFinal;
   final bool showClosed;
   final bool canSeePrice;
   final Map<String, String> pumpColors;
@@ -276,6 +283,7 @@ class SalesSheetFullPage extends StatefulWidget {
     required this.load,
     required this.onTap,
     this.showHidden = false,
+    this.showFinal = false,
     this.showClosed = false,
     this.canSeePrice = false,
     this.pumpColors = const {},
@@ -288,6 +296,7 @@ class SalesSheetFullPage extends StatefulWidget {
 class _SalesSheetFullPageState extends State<SalesSheetFullPage> {
   DaySheet? _sheet;
   late bool _hidden = widget.showHidden;
+  late bool _final = widget.showFinal;
 
   @override
   void initState() {
@@ -326,6 +335,11 @@ class _SalesSheetFullPageState extends State<SalesSheetFullPage> {
         title: Text(widget.title, style: t.h3),
         actions: [
           TextButton.icon(
+            onPressed: () => setState(() => _final = !_final),
+            icon: Icon(_final ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded, size: 18),
+            label: const Text('KL chốt'),
+          ),
+          TextButton.icon(
             onPressed: () => setState(() => _hidden = !_hidden),
             icon: Icon(_hidden ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 18),
             label: const Text('Cột ẩn'),
@@ -343,6 +357,7 @@ class _SalesSheetFullPageState extends State<SalesSheetFullPage> {
                   SalesSheetTable(
                     sheet: s,
                     showHidden: _hidden,
+                    showFinal: _final,
                     showClosed: widget.showClosed,
                     canSeePrice: widget.canSeePrice,
                     pumpColors: widget.pumpColors,

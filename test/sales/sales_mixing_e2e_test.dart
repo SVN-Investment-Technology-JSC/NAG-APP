@@ -178,9 +178,11 @@ void main() {
     await _settle(t, until: find.textContaining('ÂM LỊCH'));
     expect(find.textContaining('ÂM LỊCH'), findsOneWidget);
     await _shot(t, 'day-sheet');
-    await t.scrollUntilVisible(find.textContaining('TỔNG ·'), 300, scrollable: _list<SalesDaySheetTab>());
+    expect(find.textContaining('lỗi dữ liệu'), findsNothing); // CĐT: không cần báo lỗi dữ liệu
+    expect(find.text('KL chốt'), findsOneWidget); // cột KL chốt bật / tắt riêng
+    await t.scrollUntilVisible(find.text('TỔNG'), 300, scrollable: _list<SalesDaySheetTab>());
     await t.pumpAndSettle();
-    expect(find.textContaining('TỔNG ·'), findsOneWidget);
+    expect(find.text('TỔNG'), findsOneWidget);
     await _shot(t, 'day-sheet-total');
     await t.scrollUntilVisible(find.text('Cột ẩn'), -300, scrollable: _list<SalesDaySheetTab>());
     await t.pumpAndSettle();
@@ -198,6 +200,10 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Mở chi tiết đơn'), findsOneWidget);
     await _shot(t, 'day-sheet-row');
+    // kinh doanh ghi được cột cấp phối theo yêu cầu của khách
+    final qcTile = find.widgetWithText(ListTile, 'Cấp phối');
+    await t.scrollUntilVisible(qcTile, 200, scrollable: find.byType(Scrollable).last);
+    expect(find.descendant(of: qcTile, matching: find.byIcon(Icons.edit_outlined)), findsOneWidget);
     final noteTile = find.widgetWithText(ListTile, 'Ghi chú');
     await t.scrollUntilVisible(noteTile, 200, scrollable: find.byType(Scrollable).last);
     await t.tap(noteTile);
