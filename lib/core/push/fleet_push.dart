@@ -7,10 +7,13 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:nguyenanh/core/network/api_client.dart';
 import 'package:nguyenanh/core/push/firebase_config.dart';
+import 'package:nguyenanh/core/update/app_update_signal.dart';
+import 'package:nguyenanh/features/sales/data/sales_signals.dart';
 
 /// Background messages: the system tray shows "notification" payloads by itself; nothing else to do here.
 @pragma('vm:entry-point')
@@ -18,9 +21,13 @@ Future<void> fleetPushBackgroundHandler(RemoteMessage message) async {}
 
 /// What a tapped fleet notification asks the app to open.
 class FleetPushTarget {
-  final String? eventId;
-  final String category; // fuel | concrete
-  const FleetPushTarget({this.eventId, required this.category});
+  final String? eventId; // fleet event id, or the sales order id when [isSales]
+  final String category; // fuel | concrete, or the sales action
+  final bool isSales;
+
+  /// Customer app notification (order of the signed-in customer).
+  final bool isPortal;
+  const FleetPushTarget({this.eventId, required this.category, this.isSales = false, this.isPortal = false});
 }
 
 /// Real-time push for "Giám sát xe" alerts (Firebase Cloud Messaging).
@@ -41,6 +48,26 @@ class FleetPush extends ChangeNotifier {
     importance: Importance.max,
     playSound: true,
     enableVibration: true,
+  );
+
+  /// Sales flow notifications (chờ duyệt giờ, đã chốt, nhắc hạn chốt…) — channel id sent by the backend.
+  static const salesChannelId = 'sales_orders';
+  static const _salesChannel = AndroidNotificationChannel(
+    salesChannelId,
+    'Đơn hàng & lịch đổ',
+    description: 'Chờ duyệt giờ, đã chốt khối lượng, nhắc hạn chốt',
+    importance: Importance.high,
+    playSound: true,
+    enableVibration: true,
+  );
+
+  /// "Có bản app mới" (backend app-release): tapping opens the update dialog.
+  static const updateChannelId = 'app_updates';
+  static const _updateChannel = AndroidNotificationChannel(
+    updateChannelId,
+    'Cập nhật ứng dụng',
+    description: 'Có phiên bản app mới',
+    importance: Importance.defaultImportance,
   );
 
   final _local = FlutterLocalNotificationsPlugin();
@@ -84,6 +111,12 @@ class FleetPush extends ChangeNotifier {
       await _local
           .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
           ?.createNotificationChannel(_channel);
+      await _local
+          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+          ?.createNotificationChannel(_salesChannel);
+      await _local
+          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+          ?.createNotificationChannel(_updateChannel);
 
       // On Android 13+, ensure notification permission is requested so notifications are not blocked
       if (Platform.isAndroid) {
@@ -106,10 +139,20 @@ class FleetPush extends ChangeNotifier {
   }
 
   void _showForeground(RemoteMessage m) {
+    // app open: show the update dialog right away instead of a notification
+    if (m.data['type'] == 'app_update') {
+      AppUpdateSignal.instance.request(m.data['event_id']?.toString());
+      return;
+    }
     if (m.data['type'] == 'fleet_alert') {
       pushTick++;
       notifyListeners();
     }
+    final sales = m.data['type'] == 'sales_order' ||
+        m.data['type'] == 'sales_mixing' ||
+        m.data['type'].toString().startsWith('sales_portal');
+    if (sales) SalesSignals.instance.bump(); // open sales screens reload
+    final channel = sales ? _salesChannel : _channel;
     final n = m.notification;
     if (n == null || Platform.isIOS) return; // iOS already presented it (options above)
     _local.show(
@@ -119,14 +162,14 @@ class FleetPush extends ChangeNotifier {
       payload: _encodePayload(m.data),
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
-          _channel.id,
-          _channel.name,
-          channelDescription: _channel.description,
-          importance: Importance.max,
-          priority: Priority.max,
+          channel.id,
+          channel.name,
+          channelDescription: channel.description,
+          importance: sales ? Importance.high : Importance.max,
+          priority: sales ? Priority.high : Priority.max,
           visibility: NotificationVisibility.public,
           icon: 'ic_stat_fleet',
-          color: const Color(0xFFDC2626),
+          color: sales ? const Color(0xFF4F46E5) : const Color(0xFFDC2626),
           styleInformation: BigTextStyleInformation(n.body ?? ''),
         ),
       ),
@@ -146,9 +189,21 @@ class FleetPush extends ChangeNotifier {
   }
 
   void _handleData(Map<String, dynamic> d) {
-    if (d['type'] != 'fleet_alert' && d['type'] != 'fleet_test') return;
+    final type = d['type'];
+    if (type == 'app_update') {
+      AppUpdateSignal.instance.request(d['event_id']?.toString());
+      return;
+    }
+    final portal = type == 'sales_portal_order' || type == 'sales_portal_account';
+    final sales = type == 'sales_order' || type == 'sales_mixing'; // sales_mixing = lệnh trộn cho trạm
+    if (type != 'fleet_alert' && type != 'fleet_test' && !sales && !portal) return;
     final id = (d['event_id'] ?? '').toString();
-    final target = FleetPushTarget(eventId: id.isEmpty ? null : id, category: (d['category'] ?? 'fuel').toString());
+    final target = FleetPushTarget(
+      eventId: id.isEmpty || type == 'sales_portal_account' ? null : id,
+      category: (d['category'] ?? 'fuel').toString(),
+      isSales: sales,
+      isPortal: portal,
+    );
     if (onOpen != null && ApiClient.navigatorKey.currentState != null) {
       onOpen!(target);
     } else {
@@ -163,7 +218,7 @@ class FleetPush extends ChangeNotifier {
     return p;
   }
 
-  /// Register (or unregister) this phone for the logged-in user. [allowed] = the user has a fleet permission.
+  /// Register (or unregister) this phone for the logged-in user. [allowed] = the user has a fleet or a sales permission.
   Future<void> syncForUser({required bool allowed}) async {
     if (!_ready) return;
     try {
@@ -203,12 +258,28 @@ class FleetPush extends ChangeNotifier {
     }
   }
 
+  /// Device endpoints: staff (fleet + sales alerts) or the customer app.
+  bool _portal = false;
+  String get _devicesPath => _portal ? '/sales/portal/devices' : '/fleet-push/devices';
+
+  /// Staff app: register this phone for fleet / sales alerts ([allowed] = has one of those permissions).
+  Future<void> syncForStaff({required bool allowed}) async {
+    _portal = false;
+    await syncForUser(allowed: allowed);
+  }
+
+  /// Customer app: register this phone for the customer's order notifications.
+  Future<void> syncForCustomer() async {
+    _portal = true;
+    await syncForUser(allowed: true);
+  }
+
   Future<void> _register(String token) async {
     try {
-      await ApiClient.dio.post('/fleet-push/devices', data: {
+      await ApiClient.dio.post(_devicesPath, data: {
         'token': token,
         'platform': Platform.isIOS ? 'ios' : 'android',
-        'app_version': '2.2.2',
+        'app_version': (await PackageInfo.fromPlatform()).version,
       });
       _registered = true;
       notifyListeners();
@@ -218,14 +289,15 @@ class FleetPush extends ChangeNotifier {
   }
 
   /// On logout / when the permission was removed: forget this phone on the server and drop the token.
-  Future<void> unregister() async {
+  Future<void> unregister({bool? portal}) async {
+    if (portal != null) _portal = portal;
     if (!_ready) return;
     // read the session token first: on logout the app clears it right after calling us
     final access = (await SharedPreferences.getInstance()).getString('access_token');
     final t = _token ?? await FirebaseMessaging.instance.getToken().catchError((_) => null);
     if (t != null && access != null) {
       try {
-        await ApiClient.dio.post('/fleet-push/devices/remove',
+        await ApiClient.dio.post('$_devicesPath/remove',
             data: {'token': t}, options: Options(headers: {'Authorization': 'Bearer $access'}));
       } catch (_) {}
     }

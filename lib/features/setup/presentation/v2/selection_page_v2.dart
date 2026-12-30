@@ -13,6 +13,8 @@ import 'package:nguyenanh/core/ui_v2/fx_ui.dart';
 import 'package:nguyenanh/features/auth/data/services/auth_service.dart';
 import 'package:nguyenanh/features/auth/data/services/auth_storage_service.dart';
 import 'package:nguyenanh/features/shell/presentation/main_shell.dart';
+import 'package:nguyenanh/features/sales_portal/portal_pages.dart';
+import 'package:nguyenanh/features/sales_portal/portal_service.dart';
 import 'package:nguyenanh/l10n/app_localizations.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -106,6 +108,25 @@ class _SelectionPageV2State extends State<SelectionPageV2> {
       );
     } on DioException catch (e) {
       String message = l10n.loginGenericError;
+
+      // not a staff account: a customer signing in with his phone number
+      final username = _usernameController.text.trim();
+      if ((e.response?.statusCode == 401 || e.response?.statusCode == 400) && PortalService.looksLikePhone(username)) {
+        try {
+          final r = await PortalService.instance.login(username, _passwordController.text.trim());
+          await _savePreferences();
+          if (!mounted) return;
+          await openPortalSession(context, r.token, r.account);
+          return;
+        } catch (pe) {
+          final pm = PortalService.errorText(pe, '');
+          if (pm.isNotEmpty && !pm.startsWith('Sai số điện thoại')) {
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(_errorSnackBar(pm));
+            return;
+          }
+        }
+      }
 
       if (e.response?.statusCode == 401) {
         message = l10n.loginInvalidCredentials;
@@ -466,7 +487,7 @@ class _SelectionPageV2State extends State<SelectionPageV2> {
           FxSectionHeader(
             icon: Icons.login_rounded,
             title: l10n.fleetSelection,
-            subtitle: _tr('Dùng tài khoản do quản trị viên cấp', 'Use the account provided by your administrator'),
+            subtitle: _tr('Nhân viên: tài khoản được cấp · Khách: số điện thoại', 'Staff: your account · Customers: your phone number'),
           ),
           Divider(height: 1, color: t.divider),
           SizedBox(height: 16.h),
@@ -590,6 +611,20 @@ class _SelectionPageV2State extends State<SelectionPageV2> {
                       ],
                     ),
             ),
+          ),
+          SizedBox(height: 8.h),
+          TextButton.icon(
+            onPressed: _isLoading
+                ? null
+                : () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => PortalRegisterPage(
+                        phone: PortalService.looksLikePhone(_usernameController.text.trim())
+                            ? _usernameController.text.trim()
+                            : null,
+                      ),
+                    )),
+            icon: const Icon(Icons.storefront_rounded, size: 18),
+            label: Text(_tr('Khách hàng: đăng ký đặt bê tông', 'Customers: sign up to order concrete')),
           ),
         ],
       ),

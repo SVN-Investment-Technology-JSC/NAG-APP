@@ -6,6 +6,8 @@ import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart' hide Path;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:nguyenanh/features/sales/presentation/sales_home_page.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_ui.dart';
 import 'package:nguyenanh/core/network/notification_socket_service.dart';
 import 'package:nguyenanh/core/network/socket_service.dart';
 import 'package:nguyenanh/core/ui_v2/fx_tokens.dart';
@@ -80,6 +82,7 @@ class _HomePageV2State extends State<HomePageV2> {
   bool _canViewIdleEngine = false;
   bool _canViewReadyVehicles = false;
   FleetPermissions _fleetPerms = const FleetPermissions();
+  SalesPerms _salesPerms = const SalesPerms();
 
   // ── Logic (identical to HomePage) ─────────────────────────────────────────
 
@@ -125,6 +128,7 @@ class _HomePageV2State extends State<HomePageV2> {
           _canViewIdleEngine = _userRole == 'admin' || myPerms.contains('/parking-idle-engine') || myPerms.contains('/parking-idle-engine__view');
           _canViewReadyVehicles = _userRole == 'admin' || myPerms.contains('/dashboard__view_yard_vehicles');
           _fleetPerms = FleetPermissions.fromList(_userRole, myPerms);
+          _salesPerms = SalesPerms.fromList(_userRole, myPerms);
         });
       }
     } catch (_) {}
@@ -196,6 +200,8 @@ class _HomePageV2State extends State<HomePageV2> {
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ParkingIdleEngineDashboardPageV2()));
     } else if (value == 'fleet_monitoring') {
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => FxMonitoringPage(perms: _fleetPerms)));
+    } else if (value == 'sales') {
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => SalesHomePage(perms: _salesPerms)));
     }
   }
 
@@ -244,7 +250,7 @@ class _HomePageV2State extends State<HomePageV2> {
             ),
           // fleet-monitoring alerts (old general notifications are not shown in the new UI)
           if (_fleetPerms.any) FleetAlertBell(perms: _fleetPerms),
-          if (_canSyncSlots || _canHistory || _canViewIdleEngine || _fleetPerms.any)
+          if (_canSyncSlots || _canHistory || _canViewIdleEngine || _fleetPerms.any || _salesPerms.any)
             PopupMenuButton<String>(
               icon: Icon(Icons.grid_view_rounded, color: t.text),
               tooltip: 'Chức năng',
@@ -255,6 +261,7 @@ class _HomePageV2State extends State<HomePageV2> {
                 if (_canHistory) _menuItem(t, 'queue_history', Icons.history_rounded, l10n.queueHistory, FxTokens.violet),
                 if (_canViewIdleEngine) _menuItem(t, 'parking_idle_engine', Icons.power_settings_new_rounded, 'Giám sát nổ máy', FxTokens.amber),
                 if (_fleetPerms.any) _menuItem(t, 'fleet_monitoring', Icons.local_shipping_rounded, 'Giám sát xe', FxTokens.emerald),
+                if (_salesPerms.any) _menuItem(t, 'sales', Icons.handshake_rounded, 'Kinh doanh', FxTokens.indigo),
               ],
             ),
           SizedBox(width: 6.w),

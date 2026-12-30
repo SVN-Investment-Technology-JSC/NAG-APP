@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:nguyenanh/features/fleet_monitoring/data/models/fleet_models.dart';
@@ -12,6 +14,7 @@ import 'package:nguyenanh/features/fleet_monitoring/presentation/fuel_analysis.d
 import 'package:nguyenanh/core/ui_v2/fx_tokens.dart';
 import 'package:nguyenanh/features/fleet_monitoring/presentation/v2/widgets/fx_charts.dart';
 import 'package:nguyenanh/features/fleet_monitoring/presentation/v2/widgets/fx_event_sheet.dart';
+import 'package:nguyenanh/features/fleet_monitoring/presentation/v2/widgets/fx_fuel_journey_map.dart';
 import 'package:nguyenanh/core/ui_v2/fx_ui.dart';
 import 'package:nguyenanh/features/fleet_monitoring/presentation/v2/widgets/fx_vehicle_picker.dart';
 
@@ -58,6 +61,10 @@ class _FxFuelTabState extends State<FxFuelTab> with AutomaticKeepAliveClientMixi
 
   List<FuelRow> _rows = [];
   List<Phase> _phases = [];
+  List<FleetGeofence> _places = []; // bãi / trạm: names where the truck stopped
+  int? _sel; // selected phase (its number, = the pin on the map)
+  final _mapCtl = MapController();
+  final _mapKey = GlobalKey();
 
   // presentation state
   _Section _section = _Section.summary;
@@ -102,6 +109,9 @@ class _FxFuelTabState extends State<FxFuelTab> with AutomaticKeepAliveClientMixi
       widget.request.value = null;
       final saved = asked ?? prefs.getString(_storeKey);
       if (!mounted) return;
+      _api.geofences().then((gs) {
+        if (mounted) setState(() => _places = gs);
+      }).catchError((_) {});
       setState(() {
         _vehicles = vs;
         _vehiclesLoaded = true;
@@ -127,6 +137,7 @@ class _FxFuelTabState extends State<FxFuelTab> with AutomaticKeepAliveClientMixi
   void _restart() {
     _timer?.cancel();
     _timelinePage = _phasePage = _tripPage = _eventPage = 0;
+    _sel = null;
     _load();
     if (_fixedRange) return;
     _timer = Timer.periodic(Duration(seconds: _preset == _Preset.today ? 60 : 300), (_) => _load(quiet: true));
@@ -388,7 +399,7 @@ class _FxFuelTabState extends State<FxFuelTab> with AutomaticKeepAliveClientMixi
                       Text('Mức nhiên liệu hiện tại', style: t.small),
                       SizedBox(height: 4.h),
                       Text(
-                        lvl != null && tank != null ? '≈ ${fmtNum(lvl.value * tank / 100, 0)} L' : (lvl != null ? '${fmtNum(lvl.value, 1)} %' : '—'),
+                        lvl != null && tank != null ? '≈ ${fmtNum(litresAt(lvl.value, tank, s.tankCurve), 0)} L' : (lvl != null ? '${fmtNum(lvl.value, 1)} %' : '—'),
                         style: t.num(24.sp),
                       ),
                       if (tank != null) Text('trên ${fmtNum(tank, 0)} L dung tích bình', style: t.tiny),
@@ -513,7 +524,7 @@ class _FxFuelTabState extends State<FxFuelTab> with AutomaticKeepAliveClientMixi
           ],
         ),
       ),
-      if (s.capabilities != null && hasCan) _capabilities(t, s.capabilities!),
+      if (s.capabilities != null && hasCan) _capabilities(t, s.capabilities!, s),
     ];
   }
 
@@ -675,7 +686,7 @@ class _FxFuelTabState extends State<FxFuelTab> with AutomaticKeepAliveClientMixi
     );
   }
 
-  Widget _capabilities(FxTokens t, FleetCapabilities c) {
+  Widget _capabilities(FxTokens t, FleetCapabilities c, FleetSeries s) {
     final ok = c.signals.values.where((s) => s.state == 'ok').length;
     return FxCard(
       padding: EdgeInsets.zero,
@@ -686,7 +697,11 @@ class _FxFuelTabState extends State<FxFuelTab> with AutomaticKeepAliveClientMixi
           childrenPadding: EdgeInsets.fromLTRB(14.w, 0, 14.w, 14.h),
           leading: const FxIconBadge(icon: Icons.sensors_rounded, tone: FxTokens.cyan, size: 32),
           title: Text('Chất lượng dữ liệu CAN', style: t.h2),
-          subtitle: Text('$ok/${c.signals.length} tín hiệu tốt${c.suspect.isNotEmpty ? ' · ${c.suspect.length} đáng ngờ' : ''}', style: t.tiny),
+          subtitle: Text(
+            '$ok/${c.signals.length} tín hiệu tốt${c.suspect.isNotEmpty ? ' · ${c.suspect.length} đáng ngờ' : ''}'
+            '${c.fuelReliability == 'low' ? ' · độ tin cậy thấp' : ''}',
+            style: t.tiny,
+          ),
           expandedCrossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Wrap(
@@ -710,6 +725,17 @@ class _FxFuelTabState extends State<FxFuelTab> with AutomaticKeepAliveClientMixi
             _kv(t, 'Quãng đường', c.distanceLabel),
             _kv(t, 'Xe chạy / dừng', c.motionLabel),
             _kv(t, 'Nổ máy', c.engineLabel),
+            if (s.tankCapacityL != null) _kv(t, 'Bình dầu', c.tankCalibrated ? 'Đã hiệu chuẩn' : 'Chưa hiệu chuẩn'),
+            if (s.levelShakyS >= 60) _kv(t, 'Bỏ do rung', fmtDur(s.levelShakyS)),
+            if (c.fuelReliability == 'low')
+              Padding(
+                padding: EdgeInsets.only(top: 8.h),
+                child: FxBanner(
+                  tone: FxTokens.amber,
+                  icon: Icons.info_outline_rounded,
+                  text: 'Độ tin cậy thấp: không có bộ đếm dầu',
+                ),
+              ),
             if (c.suspect.isNotEmpty)
               Padding(
                 padding: EdgeInsets.only(top: 8.h),
@@ -740,25 +766,34 @@ class _FxFuelTabState extends State<FxFuelTab> with AutomaticKeepAliveClientMixi
     final ended = _fixedRange || (lastTs != null && toUnix(DateTime.now()) - lastTs > _liveGapS);
 
     // timeline (same rules as v1)
-    final items = <({int ts, String kind, String title, String? sub, String? severity, String? eventId})>[];
+    final items = <({int ts, String kind, String title, String? sub, String? severity, String? eventId, int? phaseFrom})>[];
     var seenMove = false;
     for (final p in _phases) {
       if (p.kind == PhaseKind.moving) {
-        items.add((ts: p.from, kind: 'move', title: seenMove ? 'Tiếp tục di chuyển' : 'Bắt đầu di chuyển', sub: null, severity: null, eventId: null));
+        items.add((ts: p.from, kind: 'move', title: seenMove ? 'Tiếp tục di chuyển' : 'Bắt đầu di chuyển', sub: null, severity: null, eventId: null, phaseFrom: p.from));
         seenMove = true;
       } else if (p.to - p.from >= 120) {
-        items.add((ts: p.from, kind: 'stop', title: 'Dừng xe', sub: '${kPhaseLabel[p.kind]} · ${fmtDur(p.to - p.from)}', severity: null, eventId: null));
+        items.add((ts: p.from, kind: 'stop', title: 'Dừng xe', sub: '${kPhaseLabel[p.kind]} · ${fmtDur(p.to - p.from)}', severity: null, eventId: null, phaseFrom: p.from));
       }
     }
     for (final e in _events) {
       final d = parseTime(e.startedAt);
       if (d == null) continue;
-      items.add((ts: toUnix(d), kind: 'event', title: e.title, sub: e.reason, severity: e.severity, eventId: e.id));
+      items.add((ts: toUnix(d), kind: 'event', title: e.title, sub: e.reason, severity: e.severity, eventId: e.id, phaseFrom: null));
     }
-    if (ended && lastTs != null) items.add((ts: lastTs, kind: 'end', title: 'Dữ liệu cuối cùng', sub: null, severity: null, eventId: null));
+    if (ended && lastTs != null) items.add((ts: lastTs, kind: 'end', title: 'Dữ liệu cuối cùng', sub: null, severity: null, eventId: null, phaseFrom: null));
     items.sort((a, b) => a.ts.compareTo(b.ts));
 
     final phases = _phases.where((p) => p.to - p.from >= 30).toList();
+    final moves = [
+      for (var i = 0; i < phases.length; i++)
+        if (phases[i].kind == PhaseKind.moving) JourneyMove(i + 1, phases[i].path),
+    ];
+    final stops = [
+      for (var i = 0; i < phases.length; i++)
+        if (phases[i].kind != PhaseKind.moving && phases[i].stopPos != null) JourneyStop(i + 1, phases[i].stopPos!, phases[i].kind),
+    ];
+    final selPhase = _sel != null && _sel! >= 1 && _sel! <= phases.length ? phases[_sel! - 1] : null;
     final timelinePage = fxPage(items, _timelinePage, 8);
     final phasePage = fxPage(phases, _phasePage, _perPage);
     final tripPage = fxPage(_trips, _tripPage, _perPage);
@@ -780,6 +815,46 @@ class _FxFuelTabState extends State<FxFuelTab> with AutomaticKeepAliveClientMixi
         ),
       ),
       FxCard(
+        key: _mapKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FxSectionHeader(icon: Icons.place_rounded, title: 'Hành trình & vị trí', subtitle: 'Chạm ghim hoặc dòng để xem', tone: FxTokens.blue),
+            Wrap(spacing: 10.w, runSpacing: 4.h, children: [
+              _legend(t, kJourneyColor[PhaseKind.moving]!, 'Chạy', line: true),
+              _legend(t, kJourneyColor[PhaseKind.standingOn]!, 'Dừng nổ máy'),
+              _legend(t, kJourneyColor[PhaseKind.standingOff]!, 'Dừng tắt máy'),
+              _legend(t, const Color(0xFFDC2626), 'Sự kiện'),
+            ]),
+            SizedBox(height: 8.h),
+            if (selPhase != null) _selStrip(t, selPhase, _sel!),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12.r),
+              child: SizedBox(
+                height: 280.h,
+                child: moves.isEmpty && stops.isEmpty
+                    ? Center(child: Text('Chưa có dữ liệu vị trí', style: t.small))
+                    : FxFuelJourneyMap(
+                        moves: moves,
+                        stops: stops,
+                        events: _events,
+                        places: _places,
+                        selected: _sel,
+                        controller: _mapCtl,
+                        onSelect: (n) => _select(phases, n),
+                        onEvent: (id) => showFxEventSheet(context, eventId: id, category: 'fuel'),
+                      ),
+              ),
+            ),
+            if (_sel != null)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(onPressed: () => _select(phases, null), child: const Text('Xem cả hành trình')),
+              ),
+          ],
+        ),
+      ),
+      FxCard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -792,7 +867,8 @@ class _FxFuelTabState extends State<FxFuelTab> with AutomaticKeepAliveClientMixi
             if (phases.isEmpty)
               const FxEmpty(icon: Icons.alt_route_rounded, title: 'Chưa có dữ liệu hành trình')
             else ...[
-              for (var i = 0; i < phasePage.length; i++) _phaseRow(t, phasePage[i], phaseOffset + i + 1),
+              for (var i = 0; i < phasePage.length; i++)
+                _phaseRow(t, phasePage[i], phaseOffset + i + 1, onTap: () => _select(phases, phaseOffset + i + 1, scroll: true)),
               FxPager(page: _phasePage, total: phases.length, size: _perPage, onChanged: (p) => setState(() => _phasePage = p)),
             ],
           ],
@@ -815,7 +891,7 @@ class _FxFuelTabState extends State<FxFuelTab> with AutomaticKeepAliveClientMixi
     ];
   }
 
-  Widget _timelineRow(FxTokens t, ({int ts, String kind, String title, String? sub, String? severity, String? eventId}) it, bool last) {
+  Widget _timelineRow(FxTokens t, ({int ts, String kind, String title, String? sub, String? severity, String? eventId, int? phaseFrom}) it, bool last) {
     final hot = it.kind == 'event';
     final color = hot
         ? severityOf(it.severity ?? 'notable').color
@@ -832,7 +908,15 @@ class _FxFuelTabState extends State<FxFuelTab> with AutomaticKeepAliveClientMixi
                 ? Icons.pause_rounded
                 : Icons.stop_rounded;
     return InkWell(
-      onTap: it.eventId == null ? null : () => showFxEventSheet(context, eventId: it.eventId!, category: 'fuel'),
+      onTap: it.eventId != null
+          ? () => showFxEventSheet(context, eventId: it.eventId!, category: 'fuel')
+          : it.phaseFrom != null
+              ? () {
+                  final phases = _phases.where((p) => p.to - p.from >= 30).toList();
+                  final i = phases.indexWhere((p) => p.from == it.phaseFrom);
+                  if (i >= 0) _select(phases, i + 1, scroll: true);
+                }
+              : null,
       child: IntrinsicHeight(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -878,12 +962,89 @@ class _FxFuelTabState extends State<FxFuelTab> with AutomaticKeepAliveClientMixi
     );
   }
 
-  Widget _phaseRow(FxTokens t, Phase p, int no) {
-    final c = p.kind == PhaseKind.moving
-        ? FxTokens.green
-        : p.kind == PhaseKind.standingOn
-            ? FxTokens.amber
-            : FxTokens.slate;
+  /// Selects a phase: the map flies there; [scroll] brings the map into view (tapped from the list).
+  void _select(List<Phase> phases, int? no, {bool scroll = false}) {
+    setState(() {
+      _sel = no;
+      if (no != null) _phasePage = (no - 1) ~/ _perPage;
+    });
+    final p = no != null && no >= 1 && no <= phases.length ? phases[no - 1] : null;
+    final pts = p == null
+        ? [for (final x in phases) ...x.path.map(ll)]
+        : p.kind == PhaseKind.moving
+            ? p.path.map(ll).toList()
+            : [if (p.stopPos != null) ll(p.stopPos!)];
+    try {
+      if (pts.length > 1) {
+        _mapCtl.fitCamera(CameraFit.bounds(bounds: LatLngBounds.fromPoints(pts), padding: const EdgeInsets.all(36), maxZoom: 17));
+      } else if (pts.length == 1) {
+        _mapCtl.move(pts.first, 17);
+      }
+    } catch (_) {
+      // map not built yet
+    }
+    if (scroll && _mapKey.currentContext != null) {
+      Scrollable.ensureVisible(_mapKey.currentContext!, duration: const Duration(milliseconds: 350), alignment: 0.05);
+    }
+  }
+
+  String _placeText(Phase p) {
+    if (p.kind == PhaseKind.moving) {
+      final a = placeAt(p.startPos, _places)?.name, b = placeAt(p.endPos, _places)?.name;
+      return a == null && b == null ? '' : '${a ?? 'ngoài bãi'} → ${b ?? 'ngoài bãi'}';
+    }
+    final pos = p.stopPos;
+    if (pos == null) return '';
+    return placeAt(pos, _places)?.name ?? 'Ngoài bãi / trạm · ${fmtPos(pos)}';
+  }
+
+  Widget _legend(FxTokens t, Color c, String label, {bool line = false}) => Row(mainAxisSize: MainAxisSize.min, children: [
+        Container(
+          width: line ? 14 : 9,
+          height: line ? 4 : 9,
+          decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(line ? 2 : 5)),
+        ),
+        SizedBox(width: 4.w),
+        Text(label, style: t.tiny),
+      ]);
+
+  Widget _selStrip(FxTokens t, Phase p, int no) {
+    final c = kJourneyColor[p.kind]!;
+    final at = p.kind == PhaseKind.moving ? p.endPos : p.stopPos;
+    final place = _placeText(p);
+    return Container(
+      margin: EdgeInsets.only(bottom: 8.h),
+      padding: EdgeInsets.all(10.w),
+      decoration: BoxDecoration(color: t.cardAlt, borderRadius: BorderRadius.circular(12.r), border: Border.all(color: c.withValues(alpha: 0.5))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          CircleAvatar(radius: 11, backgroundColor: c, child: Text('$no', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800))),
+          SizedBox(width: 8.w),
+          Expanded(child: Text(kPhaseLabel[p.kind]!, style: t.h3)),
+          Text('${fmtUnix(p.from)} – ${fmtUnix(p.to)} · ${fmtDur(p.to - p.from)}', style: t.small.copyWith(fontFeatures: FxTokens.tabular)),
+        ]),
+        if (place.isNotEmpty) ...[SizedBox(height: 4.h), Text(place, style: t.body)],
+        SizedBox(height: 4.h),
+        Wrap(spacing: 12.w, runSpacing: 2.h, children: [
+          if (p.distanceKm != null && p.distanceKm! > 0) Text(fmtNum(p.distanceKm, 1, 'km'), style: t.small),
+          if (p.fuelL != null) Text('Tiêu hao ${fmtNum(p.fuelL, 1, 'L')}', style: t.small),
+          if (p.levelStart != null || p.levelEnd != null) Text('Mức ${fmtNum(p.levelStart, 1)} → ${fmtNum(p.levelEnd, 1)}%', style: t.small),
+          if (p.kind == PhaseKind.moving && p.speedMax != null)
+            Text('TB ${fmtNum(p.speedAvg, 0)} · tối đa ${fmtNum(p.speedMax, 0)} km/h', style: t.small),
+          if (at != null)
+            InkWell(
+              onTap: () => launchUrl(Uri.parse(mapsUrl(at)), mode: LaunchMode.externalApplication),
+              child: Text('Google Maps ↗', style: t.small.copyWith(color: FxTokens.blue, fontWeight: FontWeight.w700)),
+            ),
+        ]),
+      ]),
+    );
+  }
+
+  Widget _phaseRow(FxTokens t, Phase p, int no, {VoidCallback? onTap}) {
+    final c = kJourneyColor[p.kind]!;
+    final place = _placeText(p);
+    final on = no == _sel;
     Widget metric(String label, String value) => Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(label, style: t.tiny),
@@ -891,12 +1052,14 @@ class _FxFuelTabState extends State<FxFuelTab> with AutomaticKeepAliveClientMixi
             Text(value, style: t.h3.copyWith(fontSize: 12.5.sp, fontFeatures: FxTokens.tabular)),
           ]),
         );
-    return Container(
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
       margin: EdgeInsets.only(bottom: 8.h),
       decoration: BoxDecoration(
-        color: t.cardAlt,
+        color: on ? FxTokens.blue.withValues(alpha: 0.06) : t.cardAlt,
         borderRadius: BorderRadius.circular(12.r),
-        border: Border.all(color: t.border),
+        border: Border.all(color: on ? FxTokens.blue : t.border, width: on ? 1.5 : 1),
       ),
       child: IntrinsicHeight(
         child: Row(
@@ -913,14 +1076,22 @@ class _FxFuelTabState extends State<FxFuelTab> with AutomaticKeepAliveClientMixi
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(children: [
-                      Text('#$no', style: t.tiny.copyWith(fontWeight: FontWeight.w800)),
+                      CircleAvatar(radius: 10, backgroundColor: c, child: Text('$no', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800))),
                       SizedBox(width: 8.w),
-                      Text('${fmtUnix(p.from)} – ${fmtUnix(p.to)}', style: t.h3.copyWith(fontFeatures: FxTokens.tabular)),
+                      Flexible(child: Text('${fmtUnix(p.from)} – ${fmtUnix(p.to)}', style: t.h3.copyWith(fontFeatures: FxTokens.tabular), overflow: TextOverflow.ellipsis)),
                       SizedBox(width: 6.w),
                       Text(fmtDur(p.to - p.from), style: t.tiny),
                       const Spacer(),
                       FxPill(label: kPhaseLabel[p.kind]!, tone: c),
                     ]),
+                    if (place.isNotEmpty) ...[
+                      SizedBox(height: 6.h),
+                      Row(children: [
+                        Icon(Icons.place_rounded, size: 14.sp, color: FxTokens.blue),
+                        SizedBox(width: 4.w),
+                        Expanded(child: Text(place, style: t.small, maxLines: 2, overflow: TextOverflow.ellipsis)),
+                      ]),
+                    ],
                     SizedBox(height: 8.h),
                     Row(children: [
                       metric('Quãng đường', fmtNum(p.distanceKm, 1, 'km')),
@@ -943,6 +1114,7 @@ class _FxFuelTabState extends State<FxFuelTab> with AutomaticKeepAliveClientMixi
             ),
           ],
         ),
+      ),
       ),
     );
   }

@@ -11,6 +11,8 @@ import 'package:nguyenanh/core/theme/app_theme_v2.dart';
 import 'package:nguyenanh/core/theme/theme_provider.dart';
 import 'package:nguyenanh/core/network/api_client.dart';
 import 'package:nguyenanh/features/auth/data/services/auth_service.dart';
+import 'package:nguyenanh/features/sales_portal/portal_pages.dart';
+import 'package:nguyenanh/features/sales_portal/portal_service.dart';
 
 class VehicleApp extends StatelessWidget {
   const VehicleApp({super.key});
@@ -70,6 +72,23 @@ class _RootHandlerState extends State<RootHandler> {
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(builder: (_) => const SelectionPageV2()),
         );
+      }
+      return;
+    }
+
+    // Customer app: own token, no staff refresh
+    if (prefs.getString('user_role') == kPortalRole) {
+      try {
+        await PortalService.instance.me();
+        if (!mounted) return;
+        Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const PortalHomePage()));
+      } catch (e) {
+        debugPrint('[Startup] Customer session invalid: $e');
+        await prefs.remove('access_token');
+        await prefs.remove('user_role');
+        await prefs.setBool('is_logged_in', false);
+        if (!mounted) return;
+        Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const SelectionPageV2()));
       }
       return;
     }
