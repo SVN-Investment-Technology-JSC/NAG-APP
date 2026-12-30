@@ -26,6 +26,7 @@ import 'package:nguyenanh/features/vtracking/data/models/vtracking_vehicle.dart'
 import 'package:nguyenanh/features/vtracking/data/services/vtracking_service.dart';
 import 'package:nguyenanh/l10n/app_localizations.dart';
 import 'package:nguyenanh/features/chatbot/presentation/v2/widgets/chatbot_bubble_v2.dart';
+import 'package:nguyenanh/features/sales/presentation/sales_extra.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_home_page.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_order_detail_page.dart';
 import 'package:nguyenanh/features/sales/presentation/sales_ui.dart';
@@ -119,6 +120,13 @@ class _MainShellState extends State<MainShell> {
       final ctx = ApiClient.navigatorKey.currentContext;
       if (ctx == null) return;
       if (target.isSales) {
+        // a customer registered on the app: open the accounts waiting for approval
+        if (target.category == 'portal_account') {
+          if (salesPerms.approveAccount) {
+            Navigator.of(ctx).push(MaterialPageRoute(builder: (_) => const SalesPortalAccountsPage()));
+          }
+          return;
+        }
         final id = int.tryParse(target.eventId ?? '');
         if (id == null || !salesPerms.any) return;
         Navigator.of(ctx).push(MaterialPageRoute(builder: (_) => SalesOrderDetailPage(orderId: id, perms: salesPerms)));

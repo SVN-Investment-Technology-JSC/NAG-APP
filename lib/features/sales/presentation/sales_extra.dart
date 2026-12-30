@@ -231,6 +231,20 @@ class _SalesReportTabState extends State<SalesReportTab> with AutomaticKeepAlive
 
 // ───────────── tài khoản khách tự đăng ký ─────────────
 
+/// Opened from the "Khách đăng ký tài khoản app" notification.
+class SalesPortalAccountsPage extends StatelessWidget {
+  const SalesPortalAccountsPage({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final t = FxTokens.of(context);
+    return Scaffold(
+      backgroundColor: t.bg,
+      appBar: AppBar(backgroundColor: t.bg, surfaceTintColor: Colors.transparent, title: Text('Tài khoản khách', style: t.h2)),
+      body: const PortalAccountsView(),
+    );
+  }
+}
+
 class PortalAccountsView extends StatefulWidget {
   final ValueChanged<int>? onPending;
   const PortalAccountsView({super.key, this.onPending});
