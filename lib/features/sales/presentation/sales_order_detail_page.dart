@@ -290,6 +290,12 @@ class _SalesOrderDetailPageState extends State<SalesOrderDetailPage> {
         child: Column(children: [
           SalesInfoRow('NV kinh doanh', o.salesUserName),
           SalesInfoRow('NV thị trường', o.marketUserName),
+          SalesInfoRow(
+            'Người duyệt',
+            o.approverNames.isEmpty
+                ? 'Mọi người có quyền'
+                : '${o.approverNames.join(', ')}${o.approversFrom == 'default' ? ' (mặc định)' : ''}',
+          ),
           if (o.contractor != null) SalesInfoRow('Thầu', o.contractor),
           if (o.ward != null) SalesInfoRow('Xã phường', o.ward),
           if (o.unitPrice != null) SalesInfoRow('Đơn giá', '${NumberFormat('#,##0', 'vi_VN').format(o.unitPrice)} đ/m³'),

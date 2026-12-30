@@ -125,6 +125,7 @@ Future<void> showSalesSettings(BuildContext context) async {
   final pumps = TextEditingController(text: s.pumpOptions.join(', '));
   List<String> split(String v) => v.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
   final colors = Map<String, String>.from(s.pumpColors);
+  var approvers = [...s.approverIds];
   final pumpNames = {...s.pumpOptions, ...meta.pumps.map((v) => v.name ?? '').where((n) => n.isNotEmpty), ...colors.keys}.toList();
   final digits = [FilteringTextInputFormatter.digitsOnly];
 
@@ -142,6 +143,17 @@ Future<void> showSalesSettings(BuildContext context) async {
         salesTextField(slumps, 'Độ sụt', maxLines: 2),
         salesTextField(ages, 'R (lịch ngày)', maxLines: 2),
         salesTextField(pumps, 'Bơm (lịch ngày)', maxLines: 2),
+        // khách chưa chọn người duyệt riêng → báo những người này; trống = mọi người có quyền duyệt
+        Padding(
+          padding: EdgeInsets.only(bottom: 10.h),
+          child: SalesUsersField(
+            label: 'Người duyệt mặc định',
+            emptyText: 'Mọi người có quyền duyệt',
+            options: meta.approvers,
+            value: approvers,
+            onChanged: (v) => approvers = v,
+          ),
+        ),
         PumpColorsField(names: pumpNames, colors: colors),
       ],
       onSave: () => SalesService.instance.updateSettings(SalesSettings(
@@ -154,6 +166,7 @@ Future<void> showSalesSettings(BuildContext context) async {
         strengthAges: split(ages.text),
         pumpOptions: split(pumps.text),
         pumpColors: colors,
+        approverIds: approvers,
       )),
     ),
   );

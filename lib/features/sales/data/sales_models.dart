@@ -20,6 +20,8 @@ class SalesSettings {
   final List<String> pumpOptions;
   /// Màu ô Bơm theo tên: {'B1': '#FFFF00'}.
   final Map<String, String> pumpColors;
+  /// Người duyệt mặc định (nhiều người) cho khách chưa chọn riêng; rỗng = mọi người có quyền duyệt.
+  final List<int> approverIds;
 
   const SalesSettings({
     this.confirmLeadMinutes = 120,
@@ -31,6 +33,7 @@ class SalesSettings {
     this.strengthAges = const ['R3', 'R7', 'R14', 'R28'],
     this.pumpOptions = const ['Xả', 'Bơm cần', 'Bơm tĩnh'],
     this.pumpColors = const {},
+    this.approverIds = const [],
   });
 
   factory SalesSettings.fromJson(Map<String, dynamic> j) => SalesSettings(
@@ -45,6 +48,7 @@ class SalesSettings {
         pumpColors: j['pump_colors'] is Map
             ? (j['pump_colors'] as Map).map((k, v) => MapEntry(k.toString(), v.toString()))
             : const {},
+        approverIds: (j['approver_ids'] is List ? (j['approver_ids'] as List).map(_i).whereType<int>().toList() : const <int>[]),
       );
 
   Map<String, dynamic> toJson() => {
@@ -57,6 +61,7 @@ class SalesSettings {
         'strength_ages': strengthAges,
         'pump_options': pumpOptions,
         'pump_colors': pumpColors,
+        'approver_ids': approverIds,
       };
 }
 
@@ -87,8 +92,16 @@ class SalesMeta {
   final List<SalesStation> stations;
   final List<SalesVehicle> vehicles;
   final List<SalesUser> users;
+  /// Người chọn được làm người duyệt (quyền duyệt giờ / chốt khối lượng).
+  final List<SalesUser> approvers;
 
-  const SalesMeta({required this.settings, this.stations = const [], this.vehicles = const [], this.users = const []});
+  const SalesMeta({
+    required this.settings,
+    this.stations = const [],
+    this.vehicles = const [],
+    this.users = const [],
+    this.approvers = const [],
+  });
 
   factory SalesMeta.fromJson(Map<String, dynamic> j) => SalesMeta(
         settings: SalesSettings.fromJson(Map<String, dynamic>.from(j['settings'] ?? {})),
@@ -99,6 +112,7 @@ class SalesMeta {
             .map((e) => SalesVehicle(_i(e['vehicle_id']) ?? 0, _s(e['vehicle_name']), _s(e['plate']), e['kind']?.toString() ?? 'other'))
             .toList(),
         users: _list(j['users']).map((e) => SalesUser(_i(e['user_id']) ?? 0, e['user_full_name']?.toString() ?? '')).toList(),
+        approvers: _list(j['approvers']).map((e) => SalesUser(_i(e['user_id']) ?? 0, e['user_full_name']?.toString() ?? '')).toList(),
       );
 
   List<SalesVehicle> get pumps => vehicles.where((v) => v.kind == 'pump').toList();
@@ -158,6 +172,8 @@ class SalesCustomer {
   final String? note;
   final int? salesUserId;
   final String? salesUserName;
+  /// Người duyệt riêng của khách (nhiều người); rỗng = người duyệt mặc định.
+  final List<int> approverIds;
   final bool isActive;
   final int siteCount;
   final int openOrders;
@@ -177,6 +193,7 @@ class SalesCustomer {
     this.note,
     this.salesUserId,
     this.salesUserName,
+    this.approverIds = const [],
     this.isActive = true,
     this.siteCount = 0,
     this.openOrders = 0,
@@ -200,6 +217,7 @@ class SalesCustomer {
       note: _s(j['note']),
       salesUserId: _i(j['sales_user_id']),
       salesUserName: _s(j['sales_user_name']),
+      approverIds: (j['approver_ids'] is List ? (j['approver_ids'] as List).map(_i).whereType<int>().toList() : const <int>[]),
       isActive: j['is_active'] != false,
       siteCount: _i(j['site_count']) ?? sites.length,
       openOrders: _i(j['open_orders']) ?? _i(stats['open_orders']) ?? 0,
@@ -555,6 +573,10 @@ class SalesOrder {
 
   /// Thay đổi sau khi phát lệnh trộn ("KL: 5 → 6").
   List<String> get mixChanges => _strings(raw['mix_changes']);
+
+  /// Người duyệt của đơn (chi tiết đơn): riêng của khách → mặc định → mọi người có quyền ("all").
+  List<String> get approverNames => _list(raw['approvers']).map((e) => e['name']?.toString() ?? '').where((n) => n.isNotEmpty).toList();
+  String get approversFrom => raw['approvers_from']?.toString() ?? 'all';
 
   bool get isFirm => const ['confirmed', 'in_progress', 'completed'].contains(status);
   /// Đã đặt lịch (KD duyệt giờ trở đi): trên dòng TỔNG, có số TT; chưa chốt KL thì ô Giờ đỏ.

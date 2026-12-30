@@ -233,6 +233,7 @@ class _SalesCustomerPageState extends State<SalesCustomerPage> {
   final _contact = TextEditingController();
   final _note = TextEditingController();
   int? _salesUserId;
+  List<int> _approvers = const [];
   bool _active = true;
 
   bool get _isNew => widget.customerId == null;
@@ -263,6 +264,7 @@ class _SalesCustomerPageState extends State<SalesCustomerPage> {
           _contact.text = c.contactName ?? '';
           _note.text = c.note ?? '';
           _salesUserId = c.salesUserId;
+          _approvers = c.approverIds;
           _active = c.isActive;
         }
         _loading = false;
@@ -292,6 +294,7 @@ class _SalesCustomerPageState extends State<SalesCustomerPage> {
       'contact_name': v(_contact),
       'note': v(_note),
       'sales_user_id': _salesUserId,
+      'approver_ids': _approvers,
       if (!_isNew) 'is_active': _active,
     };
     setState(() {
@@ -417,6 +420,17 @@ class _SalesCustomerPageState extends State<SalesCustomerPage> {
                             ...?_meta?.users.map((u) => DropdownMenuItem<int?>(value: u.id, child: Text(u.name))),
                           ],
                           onChanged: _canEdit ? (v) => setState(() => _salesUserId = v) : null,
+                        ),
+                      ),
+                      // đơn của khách chờ duyệt giờ / sắp hạn chốt → báo những người này
+                      Padding(
+                        padding: EdgeInsets.only(bottom: 10.h),
+                        child: SalesUsersField(
+                          label: 'Người duyệt',
+                          emptyText: 'Theo mặc định',
+                          options: _meta?.approvers ?? const [],
+                          value: _approvers,
+                          onChanged: _canEdit ? (v) => setState(() => _approvers = v) : null,
                         ),
                       ),
                       _field(_note, 'Ghi chú', maxLines: 3),

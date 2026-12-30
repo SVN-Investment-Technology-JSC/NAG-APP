@@ -35,6 +35,7 @@ Future<void> showSalesWorkflow(BuildContext context) async {
   final t = FxTokens.of(context);
   final steps = ((wf?['steps'] as List?) ?? const []).cast<Map>();
   final stations = ((wf?['stations'] as List?) ?? const []).cast<Map>();
+  final defaults = ((wf?['default_approvers'] as List?) ?? const []).map((e) => e.toString()).toList();
   await showModalBottomSheet(
     context: context,
     isScrollControlled: true,
@@ -91,6 +92,11 @@ Future<void> showSalesWorkflow(BuildContext context) async {
                               ),
                             );
                           })),
+                        if (steps[i]['key'] == 'approve')
+                          Text(
+                            'Người duyệt: ${defaults.isEmpty ? 'mọi người có quyền' : defaults.join(', ')}, khách có thể chọn riêng',
+                            style: t.tiny,
+                          ),
                         if (steps[i]['key'] == 'mix')
                           ...stations.map((s) {
                             final ops = ((s['operators'] as List?) ?? const []).map((e) => e.toString()).toList();

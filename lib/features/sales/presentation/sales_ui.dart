@@ -343,6 +343,110 @@ void showSalesSnack(BuildContext context, String text, {bool error = false}) {
 }
 
 /// Label + value line in a detail card.
+/// Chọn nhiều người (vd người duyệt): chạm để mở danh sách tích chọn.
+class SalesUsersField extends StatefulWidget {
+  final String label;
+  final String emptyText;
+  final List<SalesUser> options;
+  final List<int> value;
+  final ValueChanged<List<int>>? onChanged; // null = chỉ xem
+  const SalesUsersField({
+    super.key,
+    required this.label,
+    required this.options,
+    required this.value,
+    this.emptyText = 'Chưa chọn',
+    this.onChanged,
+  });
+  @override
+  State<SalesUsersField> createState() => _SalesUsersFieldState();
+}
+
+class _SalesUsersFieldState extends State<SalesUsersField> {
+  late List<int> _value = [...widget.value];
+
+  @override
+  void didUpdateWidget(SalesUsersField old) {
+    super.didUpdateWidget(old);
+    if (old.value != widget.value) _value = [...widget.value];
+  }
+
+  Future<void> _pick() async {
+    final picked = <int>{..._value};
+    final r = await showModalBottomSheet<List<int>>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) {
+          final t = FxTokens.of(ctx);
+          return SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 6.h), child: Text(widget.label, style: t.h2)),
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final u in widget.options)
+                        CheckboxListTile(
+                          dense: true,
+                          value: picked.contains(u.id),
+                          title: Text(u.name),
+                          onChanged: (v) => set(() => v == true ? picked.add(u.id) : picked.remove(u.id)),
+                        ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(16.w, 8.h, 16.w, 12.h),
+                  child: Row(children: [
+                    TextButton(onPressed: () => set(picked.clear), child: const Text('Bỏ hết')),
+                    const Spacer(),
+                    FilledButton(
+                      onPressed: () => Navigator.of(ctx).pop([
+                        for (final u in widget.options)
+                          if (picked.contains(u.id)) u.id,
+                      ]),
+                      child: Text(picked.isEmpty ? 'Xong' : 'Xong (${picked.length})'),
+                    ),
+                  ]),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    if (r == null || !mounted) return;
+    setState(() => _value = r);
+    widget.onChanged?.call(r);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final names = [
+      for (final u in widget.options)
+        if (_value.contains(u.id)) u.name,
+    ];
+    return InkWell(
+      onTap: widget.onChanged == null ? null : _pick,
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: widget.label,
+          border: const OutlineInputBorder(),
+          isDense: true,
+          suffixIcon: widget.onChanged == null ? null : const Icon(Icons.arrow_drop_down_rounded),
+        ),
+        child: Text(names.isEmpty ? widget.emptyText : names.join(', ')),
+      ),
+    );
+  }
+}
+
 class SalesInfoRow extends StatelessWidget {
   final String label;
   final String? value;
