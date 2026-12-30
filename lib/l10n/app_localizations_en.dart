@@ -753,6 +753,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get updateDownloaded => 'The update is downloaded. Install it now?';
 
   @override
+  String get updateUpToDate => 'The app is up to date';
+
+  @override
   String get updateInstall => 'Install';
 
   @override

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:in_app_update/in_app_update.dart';
 import 'package:nguyenanh/core/update/app_update_service.dart';
+import 'package:nguyenanh/core/update/app_update_signal.dart';
 import 'package:nguyenanh/l10n/app_localizations.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -40,11 +41,20 @@ class _AppUpdateWatcherState extends State<AppUpdateWatcher> with WidgetsBinding
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _first = Timer(widget.firstDelay, _check);
+    AppUpdateSignal.instance.addListener(_onSignal);
+    // a "Có bản app mới" notification opened the app: check at once
+    final pushed = AppUpdateSignal.instance.take();
+    _first = pushed != null ? Timer(const Duration(seconds: 1), () => _check(pushed: pushed)) : Timer(widget.firstDelay, _check);
+  }
+
+  void _onSignal() {
+    final pushed = AppUpdateSignal.instance.take();
+    if (pushed != null) _check(pushed: pushed);
   }
 
   @override
   void dispose() {
+    AppUpdateSignal.instance.removeListener(_onSignal);
     WidgetsBinding.instance.removeObserver(this);
     _first?.cancel();
     _install?.cancel();
@@ -59,13 +69,19 @@ class _AppUpdateWatcherState extends State<AppUpdateWatcher> with WidgetsBinding
     }
   }
 
-  Future<void> _check() async {
+  /// [pushed]: from the "Có bản app mới" notification (the version it announced, or ''): "Để sau" is ignored, and when the
+  /// store does not offer it yet the update page opens anyway (or "đã là bản mới nhất").
+  Future<void> _check({String? pushed}) async {
     if (_busy || !mounted) return;
     _busy = true;
     _lastCheck = DateTime.now();
     try {
-      final offer = await _service.check();
+      final offer = await _service.check(force: pushed != null);
       _forcedPending = offer?.kind == UpdateKind.forced;
+      if (offer == null && pushed != null && mounted) {
+        await _pushedButNotOffered(pushed);
+        return;
+      }
       if (offer == null || !mounted) return;
       if (offer.kind == UpdateKind.forced) {
         await _forced(offer);
@@ -95,6 +111,20 @@ class _AppUpdateWatcherState extends State<AppUpdateWatcher> with WidgetsBinding
     } finally {
       _busy = false;
     }
+  }
+
+  /// The notification announced a version the store check did not offer (Google Play still rolling it out, or an APK):
+  /// older app → open the update page; already that version → say so.
+  Future<void> _pushedButNotOffered(String pushed) async {
+    final current = await _service.currentVersion();
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context)!;
+    if (pushed.isNotEmpty && compareVersions(current, pushed) >= 0) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(l10n.updateUpToDate)));
+      return;
+    }
+    final url = await _service.updateUrl();
+    if (url != null) await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
   }
 
   /// Older than the minimum version set on the web: a dialog that cannot be closed. Android first tries Google Play's

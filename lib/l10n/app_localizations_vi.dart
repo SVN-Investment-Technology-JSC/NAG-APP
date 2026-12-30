@@ -755,6 +755,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get updateDownloaded => 'Đã tải xong bản cập nhật. Cài đặt ngay?';
 
   @override
+  String get updateUpToDate => 'Ứng dụng đã là bản mới nhất';
+
+  @override
   String get updateInstall => 'Cài đặt';
 
   @override

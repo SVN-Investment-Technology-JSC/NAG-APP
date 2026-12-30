@@ -1532,6 +1532,12 @@ abstract class AppLocalizations {
   /// **'The update is downloaded. Install it now?'**
   String get updateDownloaded;
 
+  /// No description provided for @updateUpToDate.
+  ///
+  /// In en, this message translates to:
+  /// **'The app is up to date'**
+  String get updateUpToDate;
+
   /// No description provided for @updateInstall.
   ///
   /// In en, this message translates to:

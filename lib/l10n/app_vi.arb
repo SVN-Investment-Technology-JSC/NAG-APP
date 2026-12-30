@@ -282,6 +282,7 @@
   "updateNow": "Cập nhật",
   "updateLater": "Để sau",
   "updateDownloaded": "Đã tải xong bản cập nhật. Cài đặt ngay?",
+  "updateUpToDate": "Ứng dụng đã là bản mới nhất",
   "updateInstall": "Cài đặt",
   "updateDownloading": "Đang tải bản cập nhật ở chế độ nền…",
   "updateRequiredTitle": "Cần cập nhật ứng dụng",

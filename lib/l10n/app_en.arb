@@ -283,6 +283,7 @@
   "updateNow": "Update",
   "updateLater": "Later",
   "updateDownloaded": "The update is downloaded. Install it now?",
+  "updateUpToDate": "The app is up to date",
   "updateInstall": "Install",
   "updateDownloading": "Downloading the update in the background…",
   "updateRequiredTitle": "Update required",

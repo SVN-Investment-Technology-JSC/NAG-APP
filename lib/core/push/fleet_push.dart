@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:nguyenanh/core/network/api_client.dart';
 import 'package:nguyenanh/core/push/firebase_config.dart';
+import 'package:nguyenanh/core/update/app_update_signal.dart';
 import 'package:nguyenanh/features/sales/data/sales_signals.dart';
 
 /// Background messages: the system tray shows "notification" payloads by itself; nothing else to do here.
@@ -60,6 +61,15 @@ class FleetPush extends ChangeNotifier {
     enableVibration: true,
   );
 
+  /// "Có bản app mới" (backend app-release): tapping opens the update dialog.
+  static const updateChannelId = 'app_updates';
+  static const _updateChannel = AndroidNotificationChannel(
+    updateChannelId,
+    'Cập nhật ứng dụng',
+    description: 'Có phiên bản app mới',
+    importance: Importance.defaultImportance,
+  );
+
   final _local = FlutterLocalNotificationsPlugin();
   bool _ready = false;
   String? _token;
@@ -104,6 +114,9 @@ class FleetPush extends ChangeNotifier {
       await _local
           .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
           ?.createNotificationChannel(_salesChannel);
+      await _local
+          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+          ?.createNotificationChannel(_updateChannel);
 
       // On Android 13+, ensure notification permission is requested so notifications are not blocked
       if (Platform.isAndroid) {
@@ -126,6 +139,11 @@ class FleetPush extends ChangeNotifier {
   }
 
   void _showForeground(RemoteMessage m) {
+    // app open: show the update dialog right away instead of a notification
+    if (m.data['type'] == 'app_update') {
+      AppUpdateSignal.instance.request(m.data['event_id']?.toString());
+      return;
+    }
     if (m.data['type'] == 'fleet_alert') {
       pushTick++;
       notifyListeners();
@@ -172,6 +190,10 @@ class FleetPush extends ChangeNotifier {
 
   void _handleData(Map<String, dynamic> d) {
     final type = d['type'];
+    if (type == 'app_update') {
+      AppUpdateSignal.instance.request(d['event_id']?.toString());
+      return;
+    }
     final portal = type == 'sales_portal_order' || type == 'sales_portal_account';
     final sales = type == 'sales_order' || type == 'sales_mixing'; // sales_mixing = lệnh trộn cho trạm
     if (type != 'fleet_alert' && type != 'fleet_test' && !sales && !portal) return;

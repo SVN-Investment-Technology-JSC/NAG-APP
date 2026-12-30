@@ -113,7 +113,8 @@ class AppUpdateService {
   }
 
   /// The newest version worth offering, or null (up to date, snoozed, not on the store, or the check failed: never throws).
-  Future<AppUpdateOffer?> check() async {
+  /// [force]: opened from the "Có bản app mới" notification, so "Để sau" does not hide it.
+  Future<AppUpdateOffer?> check({bool force = false}) async {
     if (!_isAndroid && !_isIos) return null;
     AppReleasePolicy? policy;
     try {
@@ -140,12 +141,24 @@ class AppUpdateService {
       if (policy?.note != null && offer.note == null) {
         offer = AppUpdateOffer(offer.kind, version: offer.version, storeUrl: offer.storeUrl, note: policy!.note);
       }
-      if (!offer.mandatory && await _snoozed(offer)) return null;
+      if (!force && !offer.mandatory && await _snoozed(offer)) return null;
       return offer;
     } catch (e) {
       debugPrint('app update check failed: $e');
       return null;
     }
+  }
+
+  /// Installed version ("2.3.2").
+  Future<String> currentVersion() => _currentVersion();
+
+  /// Where to get a newer version: the link set on the web, else the store page. Null when unknown.
+  Future<String?> updateUrl() async {
+    try {
+      final policy = AppReleasePolicy.fromJson(await _fetchPolicy(), ios: _isIos);
+      if (policy?.url != null) return policy!.url;
+    } catch (_) {}
+    return _storeUrl();
   }
 
   /// The store page of this app (for a forced update without a link on the web).
