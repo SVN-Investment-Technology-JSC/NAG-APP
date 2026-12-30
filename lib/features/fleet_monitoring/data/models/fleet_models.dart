@@ -138,6 +138,10 @@ class FleetCapabilities {
   final String motionLabel;
   final String engineLabel;
   final List<String> suspect;
+  /// high | medium | low (low = only the level %, no fuel counter)
+  final String? fuelReliability;
+  final String? fuelNote;
+  final bool tankCalibrated;
 
   FleetCapabilities({
     required this.signals,
@@ -146,6 +150,9 @@ class FleetCapabilities {
     required this.motionLabel,
     required this.engineLabel,
     required this.suspect,
+    this.fuelReliability,
+    this.fuelNote,
+    this.tankCalibrated = false,
   });
 
   factory FleetCapabilities.fromJson(Map<String, dynamic> j) => FleetCapabilities(
@@ -155,6 +162,9 @@ class FleetCapabilities {
         motionLabel: _s(_m(j['motion'])['label']) ?? '',
         engineLabel: _s(_m(j['engine'])['label']) ?? '',
         suspect: j['suspect'] is List ? (j['suspect'] as List).map((e) => e.toString()).toList() : <String>[],
+        fuelReliability: _s(_m(j['fuel'])['reliability']),
+        fuelNote: _s(_m(j['fuel'])['note']),
+        tankCalibrated: _m(j['fuel'])['calibrated'] == true,
       );
 }
 
@@ -204,6 +214,10 @@ class FleetSeries {
   final FuelSummary summary;
   final List<FleetSeriesEvent> events;
   final double? tankCapacityL;
+  /// calibration table [[level %, litres], ...]; empty = straight line
+  final List<List<double>> tankCurve;
+  /// standing time not read because the tank was shaking (drum turning)
+  final int levelShakyS;
 
   FleetSeries({
     this.capabilities,
@@ -221,6 +235,8 @@ class FleetSeries {
     required this.summary,
     required this.events,
     this.tankCapacityL,
+    this.tankCurve = const [],
+    this.levelShakyS = 0,
   });
 
   factory FleetSeries.fromJson(Map<String, dynamic> j) {
@@ -241,6 +257,13 @@ class FleetSeries {
       summary: FuelSummary.fromJson(_m(j['summary'])),
       events: _l(j['events'], FleetSeriesEvent.fromJson),
       tankCapacityL: _d(j['tank_capacity_l']),
+      tankCurve: j['tank_curve'] is List
+          ? [
+              for (final p in j['tank_curve'] as List)
+                if (p is List && p.length == 2 && _d(p[0]) != null && _d(p[1]) != null) [_d(p[0])!, _d(p[1])!]
+            ]
+          : const [],
+      levelShakyS: _i(j['level_shaky_s']) ?? 0,
     );
   }
 }

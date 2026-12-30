@@ -399,7 +399,7 @@ class _FxFuelTabState extends State<FxFuelTab> with AutomaticKeepAliveClientMixi
                       Text('Mức nhiên liệu hiện tại', style: t.small),
                       SizedBox(height: 4.h),
                       Text(
-                        lvl != null && tank != null ? '≈ ${fmtNum(lvl.value * tank / 100, 0)} L' : (lvl != null ? '${fmtNum(lvl.value, 1)} %' : '—'),
+                        lvl != null && tank != null ? '≈ ${fmtNum(litresAt(lvl.value, tank, s.tankCurve), 0)} L' : (lvl != null ? '${fmtNum(lvl.value, 1)} %' : '—'),
                         style: t.num(24.sp),
                       ),
                       if (tank != null) Text('trên ${fmtNum(tank, 0)} L dung tích bình', style: t.tiny),
@@ -524,7 +524,7 @@ class _FxFuelTabState extends State<FxFuelTab> with AutomaticKeepAliveClientMixi
           ],
         ),
       ),
-      if (s.capabilities != null && hasCan) _capabilities(t, s.capabilities!),
+      if (s.capabilities != null && hasCan) _capabilities(t, s.capabilities!, s),
     ];
   }
 
@@ -686,7 +686,7 @@ class _FxFuelTabState extends State<FxFuelTab> with AutomaticKeepAliveClientMixi
     );
   }
 
-  Widget _capabilities(FxTokens t, FleetCapabilities c) {
+  Widget _capabilities(FxTokens t, FleetCapabilities c, FleetSeries s) {
     final ok = c.signals.values.where((s) => s.state == 'ok').length;
     return FxCard(
       padding: EdgeInsets.zero,
@@ -697,7 +697,11 @@ class _FxFuelTabState extends State<FxFuelTab> with AutomaticKeepAliveClientMixi
           childrenPadding: EdgeInsets.fromLTRB(14.w, 0, 14.w, 14.h),
           leading: const FxIconBadge(icon: Icons.sensors_rounded, tone: FxTokens.cyan, size: 32),
           title: Text('Chất lượng dữ liệu CAN', style: t.h2),
-          subtitle: Text('$ok/${c.signals.length} tín hiệu tốt${c.suspect.isNotEmpty ? ' · ${c.suspect.length} đáng ngờ' : ''}', style: t.tiny),
+          subtitle: Text(
+            '$ok/${c.signals.length} tín hiệu tốt${c.suspect.isNotEmpty ? ' · ${c.suspect.length} đáng ngờ' : ''}'
+            '${c.fuelReliability == 'low' ? ' · độ tin cậy thấp' : ''}',
+            style: t.tiny,
+          ),
           expandedCrossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Wrap(
@@ -721,6 +725,17 @@ class _FxFuelTabState extends State<FxFuelTab> with AutomaticKeepAliveClientMixi
             _kv(t, 'Quãng đường', c.distanceLabel),
             _kv(t, 'Xe chạy / dừng', c.motionLabel),
             _kv(t, 'Nổ máy', c.engineLabel),
+            if (s.tankCapacityL != null) _kv(t, 'Bình dầu', c.tankCalibrated ? 'Đã hiệu chuẩn' : 'Chưa hiệu chuẩn'),
+            if (s.levelShakyS >= 60) _kv(t, 'Bỏ do rung', fmtDur(s.levelShakyS)),
+            if (c.fuelReliability == 'low')
+              Padding(
+                padding: EdgeInsets.only(top: 8.h),
+                child: FxBanner(
+                  tone: FxTokens.amber,
+                  icon: Icons.info_outline_rounded,
+                  text: 'Độ tin cậy thấp: không có bộ đếm dầu',
+                ),
+              ),
             if (c.suspect.isNotEmpty)
               Padding(
                 padding: EdgeInsets.only(top: 8.h),

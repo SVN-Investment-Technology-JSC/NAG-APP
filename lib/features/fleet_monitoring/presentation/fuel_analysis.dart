@@ -267,3 +267,16 @@ List<T> decimate<T>(List<T> rows, int max) {
   if (!identical(out.last, rows.last)) out.add(rows.last);
   return out;
 }
+
+/// Litres at a level of [pct] %: through the tank's calibration table when it has one (same as the fleet service),
+/// else a straight line (pct / 100 × size). Outside the table: continued with its first / last slope.
+double? litresAt(double pct, double? tank, [List<List<double>> curve = const []]) {
+  if (curve.length < 2) return tank == null ? null : pct / 100 * tank;
+  final pts = [...curve]..sort((a, b) => a[0].compareTo(b[0]));
+  double seg(List<double> a, List<double> b) => a[1] + (pct - a[0]) * (b[1] - a[1]) / (b[0] - a[0]);
+  if (pct <= pts.first[0]) return math.max(0, seg(pts[0], pts[1]));
+  for (var i = 1; i < pts.length; i++) {
+    if (pct <= pts[i][0]) return seg(pts[i - 1], pts[i]);
+  }
+  return seg(pts[pts.length - 2], pts[pts.length - 1]);
+}
