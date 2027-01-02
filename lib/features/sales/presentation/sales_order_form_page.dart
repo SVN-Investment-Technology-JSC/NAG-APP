@@ -149,8 +149,17 @@ class _SalesOrderFormPageState extends State<SalesOrderFormPage> {
   String? _validate() {
     if (!_editing && !_newCustomer && _customer == null) return 'Chọn khách hàng';
     if (_newCustomer && _ncName.text.trim().isEmpty) return 'Nhập tên khách mới';
-    if (_newSite && !_newCustomer && _nsName.text.trim().isEmpty) return 'Nhập tên công trình mới';
-    if (_grade.text.trim().isEmpty) return 'Nhập mác bê tông';
+    // booking minimum: khách hàng, công trình, KL dự kiến, cấu kiện; mác, sụt, bơm… can come later
+    if (_newSite || _newCustomer) {
+      if (_nsName.text.trim().isEmpty) return 'Nhập tên công trình';
+    } else if (_siteId == null) {
+      return 'Chọn công trình';
+    }
+    if (_item.text.trim().isEmpty) return 'Nhập cấu kiện';
+    if (!_afterConfirm) {
+      final est = parseVolume(_est.text);
+      if (est == null || est < 0.5) return 'Nhập KL dự kiến';
+    }
     if (_afterConfirm) {
       if (_time == null) return 'Chọn giờ đổ';
       final v = parseVolume(_confirmed.text);
@@ -168,7 +177,7 @@ class _SalesOrderFormPageState extends State<SalesOrderFormPage> {
       return;
     }
     final body = <String, dynamic>{
-      'concrete_grade': _grade.text.trim(),
+      'concrete_grade': _grade.text.trim().isEmpty ? null : _grade.text.trim(),
       'slump': _slump.text.trim().isEmpty ? null : _slump.text.trim(),
       'pour_item': _item.text.trim().isEmpty ? null : _item.text.trim(),
       'est_volume': parseVolume(_est.text),
@@ -182,7 +191,7 @@ class _SalesOrderFormPageState extends State<SalesOrderFormPage> {
       'station_id': _stationId,
       'channel': _channel,
       'sales_user_id': _salesUserId,
-      'market_user_id': _marketUserId,
+      if (p.viewAll) 'market_user_id': _marketUserId,
       'note': _note.text.trim().isEmpty ? null : _note.text.trim(),
     };
     if (_newCustomer) {
@@ -228,6 +237,7 @@ class _SalesOrderFormPageState extends State<SalesOrderFormPage> {
           patch['confirmed_volume'] = parseVolume(_confirmed.text);
           patch['reason'] = _reason.text.trim();
           patch.remove('customer_id');
+          patch.remove('est_volume'); // after chốt the form shows KL chốt; an old order without KL dự kiến still saves
         } else if (!_approved && (p.propose || p.approve)) {
           patch['pour_date'] = day;
           patch['proposed_time'] = _time;
@@ -504,7 +514,8 @@ class _SalesOrderFormPageState extends State<SalesOrderFormPage> {
         ),
       ),
       Padding(padding: EdgeInsets.only(bottom: 10.h), child: user('NV kinh doanh', _salesUserId, (v) => setState(() => _salesUserId = v))),
-      user('NV thị trường', _marketUserId, (v) => setState(() => _marketUserId = v)),
+      // thị trường: the lịch is his own, only kinh doanh hands it to someone else
+      if (p.viewAll) user('NV thị trường', _marketUserId, (v) => setState(() => _marketUserId = v)),
     ];
   }
 }

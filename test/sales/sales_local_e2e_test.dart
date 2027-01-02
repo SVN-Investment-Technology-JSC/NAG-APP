@@ -132,6 +132,7 @@ void main() {
     await _enter(t, 'Tên công trình', 'Nhà ở Đồng Hới');
     await _enter(t, 'Mác', 'M300');
     await _enter(t, 'KL dự kiến (m³)', '24');
+    await _enter(t, 'Cấu kiện', 'Sàn');
     // giờ đề xuất 07:00
     await t.pumpAndSettle();
     await t.scrollUntilVisible(find.text('Chọn giờ'), -250, scrollable: find.byType(Scrollable).first);
@@ -142,9 +143,10 @@ void main() {
     await t.tap(find.byWidgetPredicate((w) => w is ButtonStyleButton && w.child is Text && (w.child as Text).data!.toUpperCase() == 'OK').last);
     await t.pumpAndSettle();
     await _shot(t, '02-tt-form');
-    await t.scrollUntilVisible(find.text('NV thị trường'), 300, scrollable: find.byType(Scrollable).first);
+    await t.scrollUntilVisible(find.text('NV kinh doanh'), 300, scrollable: find.byType(Scrollable).first);
     await t.pumpAndSettle();
     await _shot(t, '02b-tt-form-cuoi');
+    expect(find.text('NV thị trường'), findsNothing); // thị trường: the lịch is his own, no picker
     await t.tap(find.widgetWithText(FilledButton, 'Nhận lịch'));
     await _settle(t, until: find.text('Kinh doanh'));
     await _settle(t, until: find.text(customer));
@@ -274,6 +276,7 @@ void main() {
     await t.pump();
     await t.scrollUntilVisible(find.widgetWithText(TextField, 'Khối lượng dự kiến (m³)'), 300, scrollable: find.byType(Scrollable).first);
     await _enter(t, 'Khối lượng dự kiến (m³)', '9');
+    await _enter(t, 'Cấu kiện', 'Sàn mái');
     await t.pumpAndSettle();
     await _shot(t, '23-khach-dat-don');
     await t.tap(find.widgetWithText(FilledButton, 'Gửi đơn'));
