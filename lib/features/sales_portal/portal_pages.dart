@@ -426,7 +426,10 @@ class _PortalOrderFormPageState extends State<PortalOrderFormPage> {
     String? err;
     if (!_newSite && _siteId == null) err = 'Chọn công trình';
     if (_newSite && (_siteName.text.trim().isEmpty || _siteAddress.text.trim().isEmpty)) err ??= 'Nhập tên và địa chỉ công trình';
-    if (_grade.text.trim().isEmpty) err ??= 'Chọn mác bê tông';
+    // booking minimum: công trình, KL dự kiến, cấu kiện; mác can be agreed with Nguyên Anh later
+    final est = parseVolume(_volume.text);
+    if (est == null || est < 0.5) err ??= 'Nhập KL dự kiến';
+    if (_item.text.trim().isEmpty) err ??= 'Nhập cấu kiện';
     final ll = _siteLatLng.text.trim().isEmpty ? null : RegExp(r'(-?\d{1,2}\.\d+)\s*[,;\s]\s*(-?\d{1,3}\.\d+)').firstMatch(_siteLatLng.text);
     if (_newSite && _siteLatLng.text.trim().isNotEmpty && ll == null) err ??= 'Toạ độ dạng: 17.4681, 106.6223';
     if (err != null) {
@@ -452,7 +455,7 @@ class _PortalOrderFormPageState extends State<PortalOrderFormPage> {
           },
         'pour_date': ymd(_date),
         'requested_time': _time,
-        'concrete_grade': _grade.text.trim(),
+        'concrete_grade': v(_grade),
         'slump': v(_slump),
         'pour_item': v(_item),
         'est_volume': parseVolume(_volume.text),
@@ -568,7 +571,7 @@ class _PortalOrderFormPageState extends State<PortalOrderFormPage> {
                     _chips(_grade, opts.grades),
                     salesTextField(_slump, 'Độ sụt'),
                     _chips(_slump, opts.slumps),
-                    salesTextField(_item, 'Hạng mục'),
+                    salesTextField(_item, 'Cấu kiện'),
                     _chips(_item, opts.pourItems),
                     salesTextField(_volume, 'Khối lượng dự kiến (m³)', keyboard: const TextInputType.numberWithOptions(decimal: true)),
                     Padding(
@@ -724,7 +727,7 @@ class _PortalOrderDetailPageState extends State<PortalOrderDetailPage> {
                   child: Column(children: [
                     SalesInfoRow('Công trình', [o.siteName, o.siteAddress].whereType<String>().join(' · ')),
                     SalesInfoRow('Mác', [o.grade, if (o.slump != null) 'sụt ${o.slump}'].join(' · ')),
-                    SalesInfoRow('Hạng mục', o.pourItem),
+                    SalesInfoRow('Cấu kiện', o.pourItem),
                     SalesInfoRow('KL dự kiến', fmtM3(o.estVolume)),
                     if (o.confirmedVolume != null) SalesInfoRow('KL chốt', fmtM3(o.confirmedVolume)),
                     if (o.actualVolume != null)
