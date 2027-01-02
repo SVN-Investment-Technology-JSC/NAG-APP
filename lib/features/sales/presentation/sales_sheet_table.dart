@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -308,7 +309,9 @@ class _SalesSheetFullPageState extends State<SalesSheetFullPage> {
 
   @override
   void dispose() {
-    SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+    // back to the app's own orientation: portrait on iPhone, free on Android
+    SystemChrome.setPreferredOrientations(
+        defaultTargetPlatform == TargetPlatform.iOS ? [DeviceOrientation.portraitUp] : DeviceOrientation.values);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }
