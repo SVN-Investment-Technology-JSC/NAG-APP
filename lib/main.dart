@@ -1,5 +1,7 @@
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:nguyenanh/app.dart';
 import 'package:nguyenanh/core/l10n/language_provider.dart';
@@ -11,6 +13,11 @@ import 'package:nguyenanh/features/application_form/presentation/application_pro
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // iPhone: portrait everywhere; only the full-screen day sheet turns landscape (Info.plist allows it for that screen)
+  if (defaultTargetPlatform == TargetPlatform.iOS) {
+    await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  }
 
   await initializeDateFormatting();
 
